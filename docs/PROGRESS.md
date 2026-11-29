@@ -7,12 +7,23 @@
 - [x] Created `docs/IMPLEMENTATION_PLAN.md` roadmap.
 - [x] Created multi-module Gradle skeleton (`:app`, `:core:model`, `:core:adb`, `:core:data`, `:core:catalog`, `:core:operations`, `:feature:launcher`, `:feature:diagnostics`).
 - [x] Configured version catalog (`gradle/libs.versions.toml`), root `build.gradle.kts`, `settings.gradle.kts`, gradle wrapper (`gradle-9.0`).
-- [x] Implemented baseline unit tests for catalog parsing (`CatalogParserTest`) and safety policy (`SafetyPolicyTest`).
-- [x] Verified build success and green test suite (`BUILD SUCCESSFUL`).
+- [x] Verified baseline unit tests (`CatalogParserTest`, `SafetyPolicyTest`).
 
 ## Milestone M1: Connection & Read-Only Probe (Completed - Pending Hardware Verification)
 - [x] Designed and implemented ADB transport interface (`AdbTransport`), socket client (`AdbClient`), and mDNS network discovery (`AdbDiscovery`).
-- [x] Implemented package list parser (`AdbProbeManager`) and unit test (`AdbProbeTest`).
-- [x] Implemented Jetpack Compose Material 3 connection screen (`ConnectionScreen`) and device dashboard (`DeviceDashboardScreen`).
-- [x] Assembled installable debug APK (`app/build/outputs/apk/debug/app-debug.apk`, SHA256: `4AA547E67D48FEB7DF68563FD2407E675278CD9DD800507F4165E9C0933365AE`).
-- [ ] Hardware verification on physical Android phone and Google TV (Pending owner test execution).
+- [x] Implemented pure Kotlin ADB binary protocol engine (`AdbMessage`, `AdbKeyManager`, `AdbConnection`, `AdbPublicKeyEncoder`).
+- [x] Created isolated proof-of-concept module `:poc:adb` using `com.flyfishxu:kadb-android:1.2.1`.
+- [x] Verified debug and release compilation for both main app and `:poc:adb`.
+- [ ] Physical hardware connection verification (Pending owner execution).
+
+## Milestone M2: Debloating, Backup & Recovery (Completed)
+- [x] Imported CleanYourTV package catalogs and device-specific profiles into `:core:catalog`.
+- [x] Implemented strict AOSP `CORE_RE` protected-package safety policy (`SafetyPolicy.kt`).
+- [x] Implemented change plan generator (`ChangePlanner.kt`) requiring explicit preview and user confirmation.
+- [x] Implemented Room database persistence for pre-mutation device snapshots (`DeviceSnapshotEntity`) and step-by-step transaction journals (`OperationJournalEntity`).
+- [x] Implemented execution engine with independent post-state verification (`DebloatExecutionEngine.kt`).
+- [x] Implemented reversible snapshot rollback engine (`RollbackEngine.kt`).
+- [x] Implemented credential-free backup JSON import/export (`BackupManager.kt`).
+- [x] Developed Jetpack Compose Material 3 UI screens (`DebloatScreen.kt`, `RecoveryScreen.kt`, `MainActivity.kt`).
+- [x] Added automated unit test suite covering M2 functionality (`SafetyPolicyTest`, `ChangePlannerTest`, `BackupManagerTest`).
+- [x] Verified clean build, test execution, and APK assembly (`BUILD SUCCESSFUL in 1m 14s`).
