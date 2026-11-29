@@ -5,14 +5,37 @@
 - [x] Created `docs/UPSTREAM.md` inventory.
 - [x] Created `docs/FEATURE_PARITY.md` parity ledger.
 - [x] Created `docs/IMPLEMENTATION_PLAN.md` roadmap.
-- [x] Created multi-module Gradle skeleton (`:app`, `:core:model`, `:core:adb`, `:core:data`, `:core:catalog`, `:core:operations`, `:feature:launcher`, `:feature:diagnostics`).
-- [x] Configured version catalog (`gradle/libs.versions.toml`), root `build.gradle.kts`, `settings.gradle.kts`, gradle wrapper (`gradle-9.0`).
-- [x] Implemented baseline unit tests for catalog parsing (`CatalogParserTest`) and safety policy (`SafetyPolicyTest`).
-- [x] Verified build success and green test suite (`BUILD SUCCESSFUL`).
+- [x] Created multi-module Gradle skeleton (`:app`, `:core:model`, `:core:adb`, `:core:data`, `:core:catalog`, `:core:operations`, `:feature:launcher`, `:feature:diagnostics`, `:poc:adb`).
+- [x] Verified baseline unit tests (`CatalogParserTest`, `SafetyPolicyTest`).
 
 ## Milestone M1: Connection & Read-Only Probe (Completed - Pending Hardware Verification)
 - [x] Designed and implemented ADB transport interface (`AdbTransport`), socket client (`AdbClient`), and mDNS network discovery (`AdbDiscovery`).
-- [x] Implemented package list parser (`AdbProbeManager`) and unit test (`AdbProbeTest`).
-- [x] Implemented Jetpack Compose Material 3 connection screen (`ConnectionScreen`) and device dashboard (`DeviceDashboardScreen`).
-- [x] Assembled installable debug APK (`app/build/outputs/apk/debug/app-debug.apk`, SHA256: `4AA547E67D48FEB7DF68563FD2407E675278CD9DD800507F4165E9C0933365AE`).
-- [ ] Hardware verification on physical Android phone and Google TV (Pending owner test execution).
+- [x] Implemented pure Kotlin ADB binary protocol engine (`AdbMessage`, `AdbKeyManager`, `AdbConnection`, `AdbPublicKeyEncoder`).
+- [x] Created isolated proof-of-concept module `:poc:adb` using `com.flyfishxu:kadb-android:1.2.1`.
+- [ ] Physical hardware connection verification (Pending owner execution).
+
+## Milestone M2: Debloating, Backup & Recovery (Completed)
+- [x] Imported CleanYourTV package catalogs and device-specific profiles into `:core:catalog`.
+- [x] Implemented strict AOSP `CORE_RE` protected-package safety policy (`SafetyPolicy.kt`).
+- [x] Implemented change plan generator (`ChangePlanner.kt`) requiring explicit preview and user confirmation.
+- [x] Implemented Room database persistence for pre-mutation device snapshots (`DeviceSnapshotEntity`) and step-by-step transaction journals (`OperationJournalEntity`).
+- [x] Implemented execution engine with independent post-state verification (`DebloatExecutionEngine.kt`).
+- [x] Implemented reversible snapshot rollback engine (`RollbackEngine.kt`).
+- [x] Implemented credential-free backup JSON import/export (`BackupManager.kt`).
+- [x] Developed Jetpack Compose Material 3 UI screens (`DebloatScreen.kt`, `RecoveryScreen.kt`).
+
+## Milestone M3: Launcher Management (Completed)
+- [x] Integrated upstream reference launcher source structure (`com.gathin.tvhome`).
+- [x] Implemented active HOME activity and stock launcher detector (`LauncherDetector.kt`).
+- [x] Implemented vendor restriction detector (`CVTE_BOARD`, `TCL_PLACEHOLDER`, `TIVO_SPECIAL`, `GOOGLE_TV_SETUPWRAITH`).
+- [x] Implemented guarded launcher handover engine (`LauncherHandoverEngine.kt`) with strict Home Guard protection.
+- [x] Developed Jetpack Compose UI screen (`LauncherManagementScreen.kt`).
+
+## Milestone M4: Personalization, Themes and Add-ons (Completed)
+- [x] **Architectural Correction**: Implemented shared singleton `AdbSessionManager` ensuring all ViewModels share the same authenticated ADB session.
+- [x] Imported upstream theme gallery definitions (`aerial`, `ambient-glass`, `aurora`, `blocky`, `default`) into `ThemeRepository.kt`.
+- [x] Implemented 16:9 wallpaper cropping and 1280x720 JPEG downsampler (`WallpaperProcessor.kt`).
+- [x] Inventoried original CleanYourTV add-ons (`ad-blocking`, `airplay-status`, `bluetooth-connect`, `bluetooth-toggle`, `clock-dream`) into `AddonRepository.kt`.
+- [x] Developed Compose UI screens `ThemePersonalizationScreen.kt` and `AddonsScreen.kt`.
+- [x] Added automated unit test suite (`ThemeParsingTest.kt`).
+- [x] Verified clean build, test execution, and APK assembly (`BUILD SUCCESSFUL in 1m 35s`).
