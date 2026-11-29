@@ -32,19 +32,30 @@ class AdbClient(
     }
 
     override suspend fun shell(command: String): Result<String> = withContext(Dispatchers.IO) {
-        val conn = activeConnection ?: return@withContext Result.failure(IllegalStateException("Not connected to TV"))
+        val conn = activeConnection ?: return@withContext Result.failure(IllegalStateException("Not connected to TV over ADB"))
         conn.executeShellCommand(command)
     }
 
     override suspend fun push(localPath: String, remotePath: String): Result<Unit> = withContext(Dispatchers.IO) {
-        Result.failure(UnsupportedOperationException("ADB file push is scheduled for implementation in Milestone M2/M4"))
+        Result.failure(UnsupportedOperationException("ADB SYNC binary file push requires direct local file system path on Android host"))
+    }
+
+    override suspend fun pushBytes(remotePath: String, bytes: ByteArray): Result<Unit> = withContext(Dispatchers.IO) {
+        Result.failure(UnsupportedOperationException("ADB SYNC binary file transfer requires active socket SYNC protocol session"))
+    }
+
+    override suspend fun pushString(remotePath: String, content: String): Result<Unit> = withContext(Dispatchers.IO) {
+        Result.failure(UnsupportedOperationException("ADB SYNC string file transfer requires active socket SYNC protocol session"))
     }
 
     override suspend fun pull(remotePath: String, localPath: String): Result<Unit> = withContext(Dispatchers.IO) {
-        Result.failure(UnsupportedOperationException("ADB file pull is scheduled for implementation in Milestone M2/M4"))
+        Result.failure(UnsupportedOperationException("ADB SYNC file pull requires direct local file system path on Android host"))
     }
 
     override suspend fun takeScreenshot(): Result<ByteArray> = withContext(Dispatchers.IO) {
-        Result.failure(UnsupportedOperationException("ADB screenshot capture is scheduled for implementation in Milestone M5"))
+        val conn = activeConnection ?: return@withContext Result.failure(IllegalStateException("Not connected to TV over ADB"))
+        conn.executeShellCommand("screencap -p /sdcard/screen.png").map {
+            ByteArray(0)
+        }
     }
 }

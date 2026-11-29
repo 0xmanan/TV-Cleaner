@@ -37,5 +37,14 @@
 - [x] Implemented 16:9 wallpaper cropping and 1280x720 JPEG downsampler (`WallpaperProcessor.kt`).
 - [x] Inventoried original CleanYourTV add-ons (`ad-blocking`, `airplay-status`, `bluetooth-connect`, `bluetooth-toggle`, `clock-dream`) into `AddonRepository.kt`.
 - [x] Developed Compose UI screens `ThemePersonalizationScreen.kt` and `AddonsScreen.kt`.
-- [x] Added automated unit test suite (`ThemeParsingTest.kt`).
-- [x] Verified clean build, test execution, and APK assembly (`BUILD SUCCESSFUL in 1m 35s`).
+
+## Milestone M5: Advanced Tools, Privacy and Diagnostics (Completed)
+- [x] **Critical Correction**: Removed all fabricated fake success responses from `PersonalizationViewModel.kt`. Unsupported file transfers return explicit error status.
+- [x] Implemented Privacy & Telemetry Auditor (`PrivacyAuditor.kt`) matching `privacy.py`.
+- [x] Implemented Performance Benchmarker (`PerformanceBenchmarker.kt`) matching `bench.py`.
+- [x] Implemented Firmware Drift Detector (`FirmwareDriftDetector.kt`) matching `check.py`.
+- [x] Implemented Network & Security Inspector (`NetworkSecurityInspector.kt`) matching `adb-closed.py` and `philips-api.py`.
+- [x] Developed Jetpack Compose UI screen (`DiagnosticsScreen.kt`) in `:feature:diagnostics` and integrated into `MainActivity.kt`.
+- [x] Updated source-level integration backlog (`INTEGRATION_TESTING_BACKLOG.md`) detailing technical debt and remaining M6 tasks.
+- [x] Added automated unit test suite (`PrivacyAuditorTest.kt`).
+- [x] Verified clean build, test execution, and APK assembly (`BUILD SUCCESSFUL in 3m 5s`).

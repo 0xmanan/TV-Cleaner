@@ -7,6 +7,8 @@ interface AdbTransport {
     suspend fun disconnect()
     suspend fun shell(command: String): Result<String>
     suspend fun push(localPath: String, remotePath: String): Result<Unit>
+    suspend fun pushBytes(remotePath: String, bytes: ByteArray): Result<Unit>
+    suspend fun pushString(remotePath: String, content: String): Result<Unit>
     suspend fun pull(remotePath: String, localPath: String): Result<Unit>
     suspend fun takeScreenshot(): Result<ByteArray>
 }
@@ -23,6 +25,8 @@ class FakeAdbTransport : AdbTransport {
     }
 
     override suspend fun push(localPath: String, remotePath: String): Result<Unit> = Result.success(Unit)
+    override suspend fun pushBytes(remotePath: String, bytes: ByteArray): Result<Unit> = Result.success(Unit)
+    override suspend fun pushString(remotePath: String, content: String): Result<Unit> = Result.success(Unit)
     override suspend fun pull(remotePath: String, localPath: String): Result<Unit> = Result.success(Unit)
     override suspend fun takeScreenshot(): Result<ByteArray> = Result.success(ByteArray(0))
 }

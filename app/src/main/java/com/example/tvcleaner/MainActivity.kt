@@ -20,6 +20,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.example.tvcleaner.core.model.ConnectionState
+import com.example.tvcleaner.feature.diagnostics.DiagnosticsScreen
+import com.example.tvcleaner.feature.diagnostics.DiagnosticsViewModel
 import com.example.tvcleaner.feature.launcher.AddonsScreen
 import com.example.tvcleaner.feature.launcher.LauncherManagementScreen
 import com.example.tvcleaner.feature.launcher.LauncherManagementViewModel
@@ -37,6 +39,7 @@ class MainActivity : ComponentActivity() {
     private val debloatViewModel: DebloatViewModel by viewModels()
     private val launcherViewModel: LauncherManagementViewModel by viewModels()
     private val personalizationViewModel: PersonalizationViewModel by viewModels()
+    private val diagnosticsViewModel: DiagnosticsViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -65,6 +68,13 @@ class MainActivity : ComponentActivity() {
                     val selectedTheme by personalizationViewModel.selectedTheme.collectAsState()
                     val availableAddons by personalizationViewModel.availableAddons.collectAsState()
                     val themeOpStatus by personalizationViewModel.operationStatus.collectAsState()
+
+                    val privacyReport by diagnosticsViewModel.privacyReport.collectAsState()
+                    val benchmarkReport by diagnosticsViewModel.benchmarkReport.collectAsState()
+                    val firmwareProfile by diagnosticsViewModel.firmwareProfile.collectAsState()
+                    val driftReport by diagnosticsViewModel.driftReport.collectAsState()
+                    val networkReport by diagnosticsViewModel.networkReport.collectAsState()
+                    val diagStatus by diagnosticsViewModel.statusMessage.collectAsState()
 
                     var selectedTab by remember { mutableStateOf(0) }
 
@@ -105,6 +115,12 @@ class MainActivity : ComponentActivity() {
                                     NavigationBarItem(
                                         selected = selectedTab == 5,
                                         onClick = { selectedTab = 5 },
+                                        label = { Text("Diagnostics") },
+                                        icon = { Text("🔍") }
+                                    )
+                                    NavigationBarItem(
+                                        selected = selectedTab == 6,
+                                        onClick = { selectedTab = 6 },
                                         label = { Text("Recovery") },
                                         icon = { Text("💾") }
                                     )
@@ -168,6 +184,21 @@ class MainActivity : ComponentActivity() {
                                         )
                                     }
                                     5 -> {
+                                        val state = connectionState as ConnectionState.Connected
+                                        DiagnosticsScreen(
+                                            privacyReport = privacyReport,
+                                            benchmarkReport = benchmarkReport,
+                                            firmwareProfile = firmwareProfile,
+                                            driftReport = driftReport,
+                                            networkReport = networkReport,
+                                            statusMessage = diagStatus,
+                                            onRunPrivacyAudit = { diagnosticsViewModel.runPrivacyAudit(connectionState) },
+                                            onRunBenchmark = { diagnosticsViewModel.runBenchmark() },
+                                            onCaptureFirmware = { diagnosticsViewModel.captureFirmwareProfile() },
+                                            onInspectNetwork = { diagnosticsViewModel.inspectNetworkSecurity(state.deviceInfo.endpoint) }
+                                        )
+                                    }
+                                    6 -> {
                                         RecoveryScreen(
                                             snapshots = snapshots,
                                             operationStatus = operationStatus,
