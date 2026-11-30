@@ -4,6 +4,8 @@ import android.content.Context
 import com.example.tvcleaner.core.model.DeviceInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.InputStream
+import java.io.OutputStream
 
 class AdbClient(
     private val keyManager: AdbKeyManager
@@ -36,22 +38,19 @@ class AdbClient(
         conn.executeShellCommand(command)
     }
 
-    override suspend fun push(localPath: String, remotePath: String): Result<Unit> = withContext(Dispatchers.IO) {
-        Result.failure(UnsupportedOperationException("ADB SYNC binary file push requires direct file path on Android host"))
+    override suspend fun pushFile(inputStream: InputStream, size: Long, remotePath: String, progress: (Float) -> Unit): Result<Unit> = withContext(Dispatchers.IO) {
+        val conn = activeConnection ?: return@withContext Result.failure(IllegalStateException("Not connected to TV over ADB"))
+        conn.pushFile(inputStream, size, remotePath, progress)
     }
 
-    override suspend fun pushBytes(remotePath: String, bytes: ByteArray): Result<Unit> = withContext(Dispatchers.IO) {
+    override suspend fun pullFile(remotePath: String, outputStream: OutputStream, progress: (Float) -> Unit): Result<Unit> = withContext(Dispatchers.IO) {
         val conn = activeConnection ?: return@withContext Result.failure(IllegalStateException("Not connected to TV over ADB"))
-        conn.pushBytes(remotePath, bytes)
+        conn.pullFile(remotePath, outputStream, progress)
     }
 
     override suspend fun pushString(remotePath: String, content: String): Result<Unit> = withContext(Dispatchers.IO) {
         val conn = activeConnection ?: return@withContext Result.failure(IllegalStateException("Not connected to TV over ADB"))
         conn.pushString(remotePath, content)
-    }
-
-    override suspend fun pull(remotePath: String, localPath: String): Result<Unit> = withContext(Dispatchers.IO) {
-        Result.failure(UnsupportedOperationException("ADB SYNC file pull requires direct file path on Android host"))
     }
 
     override suspend fun takeScreenshot(): Result<ByteArray> = withContext(Dispatchers.IO) {

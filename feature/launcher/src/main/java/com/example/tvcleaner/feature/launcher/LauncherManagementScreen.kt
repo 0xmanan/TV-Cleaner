@@ -5,7 +5,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
@@ -23,16 +22,10 @@ fun LauncherManagementScreen(
     onDisableStockLauncher: (String) -> Unit,
     onRestoreStockLauncher: (String, String) -> Unit
 ) {
-    var showVendorDialog by remember { mutableStateOf(false) }
-
-    LaunchedEffect(Unit) {
-        onRefresh()
-    }
-
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Launcher Management") },
+                title = { Text("TV Launcher Manager") },
                 actions = {
                     TextButton(onClick = onRefresh) {
                         Text("Refresh")
@@ -48,50 +41,25 @@ fun LauncherManagementScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text("Active HOME Activity", style = MaterialTheme.typography.titleMedium)
+                    Text(activeHome, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+                colors = CardDefaults.cardColors(
+                    containerColor = if (vendorRestriction == VendorRestriction.NONE) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.errorContainer
+                )
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    Text("Active HOME Activity:", style = MaterialTheme.typography.titleSmall)
-                    Text(
-                        text = activeHome,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                }
-            }
-
-            if (vendorRestriction != VendorRestriction.NONE) {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Vendor Restriction Detected: ${vendorRestriction.name}", style = MaterialTheme.typography.bodySmall)
-                        TextButton(onClick = { showVendorDialog = true }) {
-                            Text("Details")
-                        }
+                    Text("Vendor Restriction Status", style = MaterialTheme.typography.titleMedium)
+                    Text(vendorRestriction.name, style = MaterialTheme.typography.bodyMedium)
+                    if (vendorRestriction != VendorRestriction.NONE) {
+                        Text("This TV manufacturer employs strict launcher blocking. Handover requires special circumvention.", style = MaterialTheme.typography.bodySmall)
                     }
-                }
-            }
-
-            if (operationStatus != null) {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-                ) {
-                    Text(
-                        text = operationStatus,
-                        modifier = Modifier.padding(12.dp),
-                        style = MaterialTheme.typography.bodySmall
-                    )
                 }
             }
 
@@ -101,32 +69,29 @@ fun LauncherManagementScreen(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("${handoverProgress.state.name}: ${handoverProgress.message}", style = MaterialTheme.typography.bodyMedium)
-                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        Text("Handover Step ${handoverProgress.step}/${handoverProgress.totalSteps}: ${handoverProgress.message}")
+                        LinearProgressIndicator(
+                            progress = { handoverProgress.step.toFloat() / handoverProgress.totalSteps.toFloat() },
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Button(
-                    onClick = { onInstallCustomLauncher("/data/local/tmp/tvhome.apk") },
-                    modifier = Modifier.weight(1f)
+            if (operationStatus != null) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
                 ) {
-                    Text("1. Install TV Home")
-                }
-
-                Button(
-                    onClick = onSetDefaultHome,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text("2. Set as Default")
+                    Text(
+                        text = operationStatus,
+                        modifier = Modifier.padding(12.dp),
+                        style = MaterialTheme.typography.bodySmall
+                    )
                 }
             }
 
-            Text("Installed TV Launchers (${installedLaunchers.size}):", style = MaterialTheme.typography.titleMedium)
+            Text("Installed Launchers", style = MaterialTheme.typography.titleMedium)
 
             LazyColumn(
                 modifier = Modifier
@@ -137,72 +102,44 @@ fun LauncherManagementScreen(
                 items(installedLaunchers) { launcher ->
                     Card(modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(16.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(launcher.label, style = MaterialTheme.typography.titleMedium)
-                                    Text(launcher.packageName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
-                                }
-                                Surface(
-                                    color = if (launcher.isActiveHome) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                                    shape = MaterialTheme.shapes.small
-                                ) {
-                                    Text(
-                                        text = if (launcher.isActiveHome) "ACTIVE HOME" else if (launcher.isStockLauncher) "STOCK" else "CUSTOM",
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                        style = MaterialTheme.typography.labelSmall
-                                    )
-                                }
-                            }
+                            Text(launcher.label, style = MaterialTheme.typography.titleMedium)
+                            Text(launcher.packageName, style = MaterialTheme.typography.bodySmall)
 
                             Spacer(modifier = Modifier.height(8.dp))
 
-                            if (launcher.isStockLauncher) {
+                            if (launcher.isStock) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    OutlinedButton(
+                                    Button(
                                         onClick = { onDisableStockLauncher(launcher.packageName) },
-                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                                     ) {
-                                        Text("Disable Stock (Home Guard)")
+                                        Text("Disable Stock Launcher")
                                     }
-
                                     OutlinedButton(
-                                        onClick = { onRestoreStockLauncher(launcher.packageName, launcher.activityName) }
+                                        onClick = { onRestoreStockLauncher(launcher.packageName, "${launcher.packageName}/.MainActivity") }
                                     ) {
-                                        Text("Restore Stock")
+                                        Text("Restore")
                                     }
+                                }
+                            } else {
+                                Button(
+                                    onClick = onSetDefaultHome,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text("Set as Default HOME")
                                 }
                             }
                         }
                     }
                 }
             }
-        }
-    }
 
-    if (showVendorDialog) {
-        AlertDialog(
-            onDismissRequest = { showVendorDialog = false },
-            title = { Text("Vendor Restriction Details") },
-            text = {
-                Text(
-                    text = when (vendorRestriction) {
-                        VendorRestriction.CVTE_BOARD -> "CVTE Board Detected: Keep stock launcher enabled until TV Home is set as default Home. Reboot once before disabling stock launcher."
-                        VendorRestriction.TIVO_SPECIAL -> "TiVo Device Detected: Firmware refuses pm disable-user for core services. Use Home handover rules."
-                        VendorRestriction.GOOGLE_TV_SETUPWRAITH -> "Google TV SetupWraith Detected: Ensure setupwraith does not own Wi-Fi settings before modifying."
-                        VendorRestriction.TCL_PLACEHOLDER -> "TCL TV Detected: Placeholder launcher active. Ensure custom launcher is set before disabling."
-                        else -> "No special vendor restrictions detected."
-                    }
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { showVendorDialog = false }) {
-                    Text("OK")
-                }
+            Button(
+                onClick = { onInstallCustomLauncher("/data/local/tmp/tvhome.apk") },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Install Custom Launcher (TV Home)")
             }
-        )
+        }
     }
 }

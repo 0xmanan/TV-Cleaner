@@ -10,6 +10,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.InputStream
+import java.io.OutputStream
 
 class AdbSessionManager(context: Context) {
 
@@ -43,6 +45,18 @@ class AdbSessionManager(context: Context) {
 
             firstResult
         }
+    }
+
+    suspend fun pushFile(inputStream: InputStream, size: Long, remotePath: String, progress: (Float) -> Unit = {}): Result<Unit> = sessionMutex.withLock {
+        adbClient.pushFile(inputStream, size, remotePath, progress)
+    }
+
+    suspend fun pullFile(remotePath: String, outputStream: OutputStream, progress: (Float) -> Unit = {}): Result<Unit> = sessionMutex.withLock {
+        adbClient.pullFile(remotePath, outputStream, progress)
+    }
+
+    suspend fun pushString(remotePath: String, content: String): Result<Unit> = sessionMutex.withLock {
+        adbClient.pushString(remotePath, content)
     }
 
     suspend fun connect(endpoint: String): Result<DeviceInfo> = sessionMutex.withLock {

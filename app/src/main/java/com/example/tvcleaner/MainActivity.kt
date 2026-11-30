@@ -43,6 +43,8 @@ import com.example.tvcleaner.core.model.ConnectionState
 import com.example.tvcleaner.feature.diagnostics.ConnectionDiagnosticsScreen
 import com.example.tvcleaner.feature.diagnostics.DiagnosticsScreen
 import com.example.tvcleaner.feature.diagnostics.DiagnosticsViewModel
+import com.example.tvcleaner.feature.diagnostics.FileTransferTestScreen
+import com.example.tvcleaner.feature.diagnostics.FileTransferViewModel
 import com.example.tvcleaner.feature.launcher.AddonsScreen
 import com.example.tvcleaner.feature.launcher.LauncherManagementScreen
 import com.example.tvcleaner.feature.launcher.LauncherManagementViewModel
@@ -62,6 +64,7 @@ class MainActivity : ComponentActivity() {
     private val launcherViewModel: LauncherManagementViewModel by viewModels()
     private val personalizationViewModel: PersonalizationViewModel by viewModels()
     private val diagnosticsViewModel: DiagnosticsViewModel by viewModels()
+    private val fileTransferViewModel: FileTransferViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -247,23 +250,30 @@ class MainActivity : ComponentActivity() {
                                                 SegmentedButton(
                                                     selected = toolsSubTab == 0,
                                                     onClick = { toolsSubTab = 0 },
-                                                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3)
+                                                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 4)
                                                 ) {
                                                     Text("Diagnostics")
                                                 }
                                                 SegmentedButton(
                                                     selected = toolsSubTab == 1,
                                                     onClick = { toolsSubTab = 1 },
-                                                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3)
+                                                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 4)
                                                 ) {
                                                     Text("Troubleshoot")
                                                 }
                                                 SegmentedButton(
                                                     selected = toolsSubTab == 2,
                                                     onClick = { toolsSubTab = 2 },
-                                                    shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3)
+                                                    shape = SegmentedButtonDefaults.itemShape(index = 2, count = 4)
                                                 ) {
                                                     Text("Recovery")
+                                                }
+                                                SegmentedButton(
+                                                    selected = toolsSubTab == 3,
+                                                    onClick = { toolsSubTab = 3 },
+                                                    shape = SegmentedButtonDefaults.itemShape(index = 3, count = 4)
+                                                ) {
+                                                    Text("Transfers")
                                                 }
                                             }
 
@@ -300,6 +310,9 @@ class MainActivity : ComponentActivity() {
                                                         onExportBackup = { snapshot -> debloatViewModel.exportBackup(snapshot) },
                                                         onImportBackup = { json -> debloatViewModel.importBackup(json) }
                                                     )
+                                                }
+                                                3 -> {
+                                                    FileTransferTestScreen(viewModel = fileTransferViewModel)
                                                 }
                                             }
                                         }

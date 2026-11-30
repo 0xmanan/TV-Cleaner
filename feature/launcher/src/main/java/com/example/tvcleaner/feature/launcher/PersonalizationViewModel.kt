@@ -41,7 +41,6 @@ class PersonalizationViewModel(application: Application) : AndroidViewModel(appl
 
     fun applyThemeToTv() {
         viewModelScope.launch {
-            val transport = sessionManager.getTransport()
             val configJson = """
                 {
                   "background_color": "${_selectedTheme.value.config.background_color}",
@@ -53,14 +52,14 @@ class PersonalizationViewModel(application: Application) : AndroidViewModel(appl
             """.trimIndent()
 
             val remotePath = "/sdcard/Android/data/com.gathin.tvhome/files/config.json"
-            val pushResult = transport.pushString(remotePath, configJson)
+            val pushResult = sessionManager.pushString(remotePath, configJson)
 
             pushResult.fold(
                 onSuccess = {
                     _operationStatus.value = "Theme '${_selectedTheme.value.title}' config pushed to $remotePath!"
                 },
                 onFailure = { error ->
-                    _operationStatus.value = "Failed to push theme config to TV: ${error.localizedMessage} (ADB SYNC file push unsupported on TCP transport)"
+                    _operationStatus.value = "Failed to push theme config to TV: ${error.localizedMessage}"
                 }
             )
         }
@@ -70,16 +69,15 @@ class PersonalizationViewModel(application: Application) : AndroidViewModel(appl
         viewModelScope.launch {
             try {
                 val processedBytes = WallpaperProcessor.processWallpaperTo16By9Jpeg(rawImageBytes)
-                val transport = sessionManager.getTransport()
                 val remotePath = "/sdcard/Android/data/com.gathin.tvhome/files/wallpaper.jpg"
 
-                val pushResult = transport.pushBytes(remotePath, processedBytes)
+                val pushResult = sessionManager.pushFile(processedBytes.inputStream(), processedBytes.size.toLong(), remotePath)
                 pushResult.fold(
                     onSuccess = {
                         _operationStatus.value = "Wallpaper (16:9 1280x720, ${processedBytes.size} bytes) pushed to $remotePath!"
                     },
                     onFailure = { error ->
-                        _operationStatus.value = "Wallpaper transfer failed: ${error.localizedMessage} (ADB SYNC file push unsupported on TCP transport)"
+                        _operationStatus.value = "Wallpaper transfer failed: ${error.localizedMessage}"
                     }
                 )
             } catch (e: Exception) {
@@ -90,9 +88,8 @@ class PersonalizationViewModel(application: Application) : AndroidViewModel(appl
 
     fun installAddon(addon: AddonItem) {
         viewModelScope.launch {
-            val transport = sessionManager.getTransport()
             val stagedPath = "/data/local/tmp/${addon.name}.apk"
-            val installResult = transport.shell("pm install -r $stagedPath")
+            val installResult = sessionManager.executeCommand("pm install -r $stagedPath", isReadOnly = false)
 
             installResult.fold(
                 onSuccess = { output ->
@@ -111,8 +108,7 @@ class PersonalizationViewModel(application: Application) : AndroidViewModel(appl
 
     fun uninstallAddon(addon: AddonItem) {
         viewModelScope.launch {
-            val transport = sessionManager.getTransport()
-            val result = transport.shell("pm uninstall ${addon.packageName}")
+            val result = sessionManager.executeCommand("pm uninstall ${addon.packageName}", isReadOnly = false)
             result.fold(
                 onSuccess = { output ->
                     _operationStatus.value = "Add-on ${addon.title} uninstall result: ${output.trim()}"

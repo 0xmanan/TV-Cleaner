@@ -105,13 +105,13 @@ class AdbProtocolTest {
             val keyManager = AdbKeyManager(keyDir)
             val client = AdbClient(keyManager)
 
-            val pushResult = runBlocking { client.push("a", "b") }
+            val pushResult = runBlocking { client.pushFile(ByteArrayInputStream(ByteArray(0)), 0L, "b") }
             assertTrue(pushResult.isFailure)
-            assertTrue(pushResult.exceptionOrNull() is UnsupportedOperationException)
+            assertTrue(pushResult.exceptionOrNull() is IllegalStateException)
 
-            val pullResult = runBlocking { client.pull("a", "b") }
+            val pullResult = runBlocking { client.pullFile("a", ByteArrayOutputStream()) }
             assertTrue(pullResult.isFailure)
-            assertTrue(pullResult.exceptionOrNull() is UnsupportedOperationException)
+            assertTrue(pullResult.exceptionOrNull() is IllegalStateException)
 
             val screenshotResult = runBlocking { client.takeScreenshot() }
             assertTrue(screenshotResult.isFailure)

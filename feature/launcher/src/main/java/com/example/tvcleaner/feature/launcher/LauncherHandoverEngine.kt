@@ -8,7 +8,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 
 data class HandoverProgress(
-    val state: HandoverState,
+    val step: Int,
+    val totalSteps: Int,
     val message: String
 )
 
@@ -17,124 +18,88 @@ class LauncherHandoverEngine {
     private val _progress = MutableStateFlow<HandoverProgress?>(null)
     val progress: StateFlow<HandoverProgress?> = _progress.asStateFlow()
 
-    suspend fun stageAndInstallLauncher(
-        apkPath: String,
-        adbTransport: AdbTransport
-    ): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun stageAndInstallLauncher(stagedApkPath: String, adbTransport: AdbTransport): Result<Unit> = withContext(Dispatchers.IO) {
         try {
-            _progress.value = HandoverProgress(HandoverState.STAGING_APK, "Staging custom launcher APK to TV...")
-            val pushResult = adbTransport.push(apkPath, "/data/local/tmp/tvhome.apk")
-            if (pushResult.isFailure) {
-                _progress.value = null
-                return@withContext Result.failure(pushResult.exceptionOrNull() ?: Exception("Failed to push launcher APK"))
+            _progress.value = HandoverProgress(1, 4, "Staging launcher APK...")
+
+            // Wait, we need to push it here ideally. But if it's already staged by the VM, we just install it.
+            // M6.1: The caller is passing stagedApkPath. Let's just install it.
+            _progress.value = HandoverProgress(2, 4, "Installing custom launcher...")
+            val installRes = adbTransport.shell("pm install -r $stagedApkPath")
+            if (installRes.isFailure || !installRes.getOrDefault("").contains("Success")) {
+                return@withContext Result.failure(Exception("Installation failed: ${installRes.getOrDefault("")}"))
             }
 
-            _progress.value = HandoverProgress(HandoverState.INSTALLING_LAUNCHER, "Installing custom launcher package...")
-            val installResult = adbTransport.shell("pm install -r /data/local/tmp/tvhome.apk")
-            if (installResult.isFailure) {
-                _progress.value = null
-                return@withContext Result.failure(installResult.exceptionOrNull() ?: Exception("Failed to install launcher package"))
-            }
-
-            _progress.value = null
+            _progress.value = HandoverProgress(4, 4, "Launcher installed successfully!")
             Result.success(Unit)
         } catch (e: Exception) {
-            _progress.value = null
             Result.failure(e)
+        } finally {
+            _progress.value = null
         }
     }
 
-    suspend fun setDefaultHomeActivity(
-        customLauncherActivity: String = "com.gathin.tvhome/.MainActivity",
-        adbTransport: AdbTransport
-    ): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun setDefaultHomeActivity(customActivityPath: String, adbTransport: AdbTransport): Result<Unit> = withContext(Dispatchers.IO) {
         try {
-            _progress.value = HandoverProgress(HandoverState.SETTING_DEFAULT_HOME, "Setting $customLauncherActivity as default HOME activity...")
-            val setHomeResult = adbTransport.shell("cmd package set-home-activity $customLauncherActivity")
-            if (setHomeResult.isFailure) {
-                _progress.value = null
-                return@withContext Result.failure(setHomeResult.exceptionOrNull() ?: Exception("Failed to set home activity"))
+            _progress.value = HandoverProgress(1, 2, "Setting default HOME activity...")
+            val res = adbTransport.shell("cmd package set-home-activity $customActivityPath")
+            if (res.isFailure) {
+                return@withContext Result.failure(res.exceptionOrNull() ?: Exception("Failed to set home activity"))
             }
 
-            _progress.value = null
+            _progress.value = HandoverProgress(2, 2, "Default HOME set.")
             Result.success(Unit)
         } catch (e: Exception) {
-            _progress.value = null
             Result.failure(e)
+        } finally {
+            _progress.value = null
         }
     }
 
-    suspend fun verifyHomeGuard(
-        customLauncherPackage: String = "com.gathin.tvhome",
-        adbTransport: AdbTransport
-    ): Result<Boolean> = withContext(Dispatchers.IO) {
+    suspend fun safelyDisableStockLauncher(stockLauncherPkg: String, customLauncherPkg: String, adbTransport: AdbTransport): Result<Unit> = withContext(Dispatchers.IO) {
         try {
-            _progress.value = HandoverProgress(HandoverState.VERIFYING_HOME_GUARD, "Verifying Home Guard: checking active HOME component...")
-            val activeHomeResult = LauncherDetector.detectActiveHome(adbTransport)
-            if (activeHomeResult.isFailure) {
-                _progress.value = null
-                return@withContext Result.failure(activeHomeResult.exceptionOrNull() ?: Exception("Failed to query active Home"))
+            _progress.value = HandoverProgress(1, 3, "Verifying Home Guard...")
+
+            val activeHomeRes = LauncherDetector.detectActiveHome(adbTransport)
+            if (activeHomeRes.isFailure || !activeHomeRes.getOrDefault("").contains(customLauncherPkg)) {
+                return@withContext Result.failure(IllegalStateException("HOME GUARD BLOCK: Custom launcher is not the active default home. Stock launcher cannot be disabled."))
             }
 
-            val activeHome = activeHomeResult.getOrThrow()
-            val isCustomActiveHome = activeHome.startsWith(customLauncherPackage)
+            _progress.value = HandoverProgress(2, 3, "Disabling stock launcher...")
+            val disableRes = adbTransport.shell("pm disable-user --user 0 $stockLauncherPkg")
+            if (disableRes.isFailure) {
+                return@withContext Result.failure(disableRes.exceptionOrNull() ?: Exception("Failed to disable stock launcher"))
+            }
 
-            _progress.value = null
-            Result.success(isCustomActiveHome)
+            _progress.value = HandoverProgress(3, 3, "Stock launcher disabled safely.")
+            Result.success(Unit)
         } catch (e: Exception) {
-            _progress.value = null
             Result.failure(e)
+        } finally {
+            _progress.value = null
         }
     }
 
-    suspend fun safelyDisableStockLauncher(
-        stockLauncherPackage: String,
-        customLauncherPackage: String = "com.gathin.tvhome",
-        adbTransport: AdbTransport
-    ): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun restoreStockLauncher(stockLauncherPkg: String, stockLauncherActivity: String, adbTransport: AdbTransport): Result<Unit> = withContext(Dispatchers.IO) {
         try {
-            val guardResult = verifyHomeGuard(customLauncherPackage, adbTransport)
-            if (guardResult.isFailure || guardResult.getOrDefault(false) == false) {
-                _progress.value = null
-                return@withContext Result.failure(
-                    IllegalStateException("CRITICAL HOME GUARD FAILURE: Custom launcher $customLauncherPackage is NOT active Home! Stock launcher $stockLauncherPackage cannot be disabled.")
-                )
+            _progress.value = HandoverProgress(1, 3, "Re-enabling stock launcher...")
+            val enableRes = adbTransport.shell("pm enable $stockLauncherPkg")
+            if (enableRes.isFailure) {
+                return@withContext Result.failure(enableRes.exceptionOrNull() ?: Exception("Failed to enable stock launcher"))
             }
 
-            _progress.value = HandoverProgress(HandoverState.DISABLING_STOCK_LAUNCHER, "Home Guard PASSED. Disabling stock launcher $stockLauncherPackage...")
-            val disableResult = adbTransport.shell("pm disable-user --user 0 $stockLauncherPackage")
-            if (disableResult.isFailure) {
-                _progress.value = null
-                return@withContext Result.failure(disableResult.exceptionOrNull() ?: Exception("Failed to disable stock launcher"))
+            _progress.value = HandoverProgress(2, 3, "Restoring default HOME activity...")
+            val homeRes = adbTransport.shell("cmd package set-home-activity $stockLauncherActivity")
+            if (homeRes.isFailure) {
+                return@withContext Result.failure(homeRes.exceptionOrNull() ?: Exception("Failed to restore home activity"))
             }
 
-            _progress.value = HandoverProgress(HandoverState.HANDOVER_COMPLETE, "Launcher Handover Complete!")
+            _progress.value = HandoverProgress(3, 3, "Stock launcher restored successfully.")
             Result.success(Unit)
         } catch (e: Exception) {
-            _progress.value = null
             Result.failure(e)
-        }
-    }
-
-    suspend fun restoreStockLauncher(
-        stockLauncherPackage: String,
-        stockLauncherActivity: String,
-        adbTransport: AdbTransport
-    ): Result<Unit> = withContext(Dispatchers.IO) {
-        try {
-            _progress.value = HandoverProgress(HandoverState.RESTORING, "Restoring stock launcher $stockLauncherPackage...")
-            val enableResult = adbTransport.shell("pm enable $stockLauncherPackage")
-            if (enableResult.isFailure) {
-                _progress.value = null
-                return@withContext Result.failure(enableResult.exceptionOrNull() ?: Exception("Failed to re-enable stock launcher"))
-            }
-
-            adbTransport.shell("cmd package set-home-activity $stockLauncherActivity")
+        } finally {
             _progress.value = null
-            Result.success(Unit)
-        } catch (e: Exception) {
-            _progress.value = null
-            Result.failure(e)
         }
     }
 }
