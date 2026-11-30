@@ -36,29 +36,51 @@ class DebloatExecutionEngine(
         adbTransport: AdbTransport
     ): Result<String> = withContext(Dispatchers.IO) {
         try {
-            val executableItems = plan.items.filter { !it.isProtected && it.requestedAction == PackageAction.DISABLE && it.isEnabled }
+            val executableItems = plan.items.filter {
+                !it.isProtected && !SafetyPolicy.isProtected(it.packageName) && it.requestedAction == PackageAction.DISABLE && it.isEnabled
+            }
             val totalSteps = executableItems.size
 
             if (totalSteps == 0) {
-                return@withContext Result.failure(IllegalArgumentException("No package mutations selected in plan"))
+                return@withContext Result.failure(IllegalArgumentException("No package mutations selected in plan (only KEEP or PROTECTED requested)"))
             }
+
+            // Fetch fresh state immediately prior to snapshot to ensure accuracy
+            val freshDisabledRes = adbTransport.shell("pm list packages -d")
+            if (freshDisabledRes.isFailure) {
+                return@withContext Result.failure(IllegalStateException("Failed to query fresh package states before execution"))
+            }
+            val disabledSet = freshDisabledRes.getOrThrow().lineSequence()
+                .filter { it.trim().startsWith("package:") }
+                .map { it.trim().removePrefix("package:") }
+                .toSet()
 
             val snapshotId = UUID.randomUUID().toString()
             val timestamp = System.currentTimeMillis()
 
+            val packagesJson = allPackages.joinToString(";") {
+                val isCurrentlyEnabled = !disabledSet.contains(it.packageName)
+                "${it.packageName}:${if (isCurrentlyEnabled) "enabled" else "disabled"}"
+            }
+
             val snapshotEntity = DeviceSnapshotEntity(
                 snapshotId = snapshotId,
                 timestamp = timestamp,
-                deviceId = deviceInfo.id,
+                deviceId = deviceInfo.endpoint,
                 packageCount = allPackages.size,
-                packagesJson = allPackages.joinToString(";") { "${it.packageName}:${if (it.isEnabled) "enabled" else "disabled"}" },
+                packagesJson = packagesJson,
                 homeActivity = null,
                 animationScalesJson = "{}"
             )
             snapshotDao.insertSnapshot(snapshotEntity)
 
             for ((index, item) in executableItems.withIndex()) {
-                val preState = if (item.isEnabled) "enabled" else "disabled"
+                // Double check package identifier sanity
+                if (!item.packageName.matches(Regex("^[a-zA-Z0-9_.]+$"))) {
+                    continue
+                }
+
+                val preState = if (disabledSet.contains(item.packageName)) "disabled" else "enabled"
                 val journal = OperationJournalEntity(
                     snapshotId = snapshotId,
                     timestamp = System.currentTimeMillis(),

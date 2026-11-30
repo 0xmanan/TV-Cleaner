@@ -15,10 +15,11 @@ import java.util.Locale
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RecoveryScreen(
+    currentEndpoint: String,
     snapshots: List<DeviceSnapshotEntity>,
     operationStatus: String?,
     onCreateManualBackup: () -> Unit = {},
-    onRollback: (String) -> Unit,
+    onRollback: (String, String) -> Unit,
     onExportBackup: (DeviceSnapshotEntity) -> String,
     onImportBackup: (String) -> Unit
 ) {
@@ -139,6 +140,7 @@ fun RecoveryScreen(
                     Card(modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Text("Snapshot ID: ${snapshot.snapshotId.take(8)}...", style = MaterialTheme.typography.titleSmall)
+                            Text("Device ID: ${snapshot.deviceId}", style = MaterialTheme.typography.bodySmall)
                             Text("Created: $dateStr", style = MaterialTheme.typography.bodySmall)
                             Text("Package Count: ${snapshot.packageCount}", style = MaterialTheme.typography.bodySmall)
 
@@ -146,7 +148,7 @@ fun RecoveryScreen(
 
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(
-                                    onClick = { onRollback(snapshot.snapshotId) },
+                                    onClick = { onRollback(snapshot.snapshotId, currentEndpoint) },
                                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                                 ) {
                                     Text("Rollback")

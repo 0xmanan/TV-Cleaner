@@ -91,8 +91,24 @@ class DebloatViewModel(application: Application) : AndroidViewModel(application)
         }
 
         viewModelScope.launch {
+            val transport = sessionManager.getTransport()
+            val freshDisabledRes = transport.shell("pm list packages -d")
+
+            if (freshDisabledRes.isFailure) {
+                _operationStatus.value = "Failed to query fresh package states before backup: ${freshDisabledRes.exceptionOrNull()?.localizedMessage}"
+                return@launch
+            }
+
+            val disabledSet = freshDisabledRes.getOrThrow().lineSequence()
+                .filter { it.trim().startsWith("package:") }
+                .map { it.trim().removePrefix("package:") }
+                .toSet()
+
             val snapshotId = "manual-snapshot-${System.currentTimeMillis()}"
-            val packagesJson = connected.packages.joinToString(";") { "${it.packageName}:${if (it.isEnabled) "enabled" else "disabled"}" }
+            val packagesJson = connected.packages.joinToString(";") {
+                val isCurrentlyEnabled = !disabledSet.contains(it.packageName)
+                "${it.packageName}:${if (isCurrentlyEnabled) "enabled" else "disabled"}"
+            }
 
             val snapshot = DeviceSnapshotEntity(
                 snapshotId = snapshotId,
@@ -100,7 +116,7 @@ class DebloatViewModel(application: Application) : AndroidViewModel(application)
                 deviceId = connected.deviceInfo.endpoint,
                 packageCount = connected.packages.size,
                 packagesJson = packagesJson,
-                homeActivity = "com.google.android.tvlauncher/.MainActivity"
+                homeActivity = null
             )
 
             snapshotDao.insertSnapshot(snapshot)
@@ -108,10 +124,10 @@ class DebloatViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun rollback(snapshotId: String) {
+    fun rollback(snapshotId: String, currentEndpoint: String) {
         viewModelScope.launch {
             _operationStatus.value = "Rolling back snapshot $snapshotId..."
-            val result = rollbackEngine.rollbackSnapshot(snapshotId, sessionManager.getTransport())
+            val result = rollbackEngine.rollbackSnapshot(snapshotId, sessionManager.getTransport(), currentEndpoint)
             result.fold(
                 onSuccess = {
                     _operationStatus.value = "Snapshot $snapshotId rolled back successfully!"

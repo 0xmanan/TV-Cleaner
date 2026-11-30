@@ -12,11 +12,17 @@ class RollbackEngine(
 ) {
     suspend fun rollbackSnapshot(
         snapshotId: String,
-        adbTransport: AdbTransport
+        adbTransport: AdbTransport,
+        currentDeviceEndpoint: String
     ): Result<Unit> = withContext(Dispatchers.IO) {
         try {
             val snapshot = snapshotDao.getSnapshotById(snapshotId)
                 ?: return@withContext Result.failure(IllegalArgumentException("Snapshot $snapshotId not found"))
+
+            // Validate that we are restoring to the correct device
+            if (snapshot.deviceId != currentDeviceEndpoint) {
+                return@withContext Result.failure(IllegalStateException("Snapshot belongs to device ${snapshot.deviceId}, cannot restore on $currentDeviceEndpoint"))
+            }
 
             // Parse snapshot package states (pkgName -> "enabled"/"disabled")
             val targetStates = mutableMapOf<String, String>()
@@ -42,6 +48,12 @@ class RollbackEngine(
                 .toSet()
 
             for ((pkgName, targetState) in targetStates) {
+                // Skip invalid package names
+                if (!pkgName.matches(Regex("^[a-zA-Z0-9_.]+$"))) continue
+
+                // Do not disable protected packages during a rollback by accident
+                if (targetState == "disabled" && SafetyPolicy.isProtected(pkgName)) continue
+
                 val isCurrentlyDisabled = currentlyDisabledSet.contains(pkgName)
                 val shouldBeEnabled = targetState == "enabled"
 
@@ -62,6 +74,24 @@ class RollbackEngine(
             val verifyRes = adbTransport.shell("pm list packages -d")
             if (verifyRes.isFailure) {
                 return@withContext Result.failure(IllegalStateException("Post-rollback verification query failed"))
+            }
+
+            val verifyDisabledSet = verifyRes.getOrThrow().lineSequence()
+                .filter { it.trim().startsWith("package:") }
+                .map { it.trim().removePrefix("package:") }
+                .toSet()
+
+            for ((pkgName, targetState) in targetStates) {
+                if (targetState == "disabled" && SafetyPolicy.isProtected(pkgName)) continue
+
+                val isNowDisabled = verifyDisabledSet.contains(pkgName)
+                val expectsEnabled = targetState == "enabled"
+
+                if (expectsEnabled && isNowDisabled) {
+                    return@withContext Result.failure(IllegalStateException("Rollback verification failed: $pkgName should be enabled but is still disabled."))
+                } else if (!expectsEnabled && !isNowDisabled) {
+                    return@withContext Result.failure(IllegalStateException("Rollback verification failed: $pkgName should be disabled but is still enabled."))
+                }
             }
 
             // Mark journals for this snapshot as ROLLED_BACK

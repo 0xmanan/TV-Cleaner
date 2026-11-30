@@ -6,14 +6,19 @@ import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -47,7 +52,6 @@ import com.example.tvcleaner.ui.ConnectionScreen
 import com.example.tvcleaner.ui.ConnectionViewModel
 import com.example.tvcleaner.ui.DebloatScreen
 import com.example.tvcleaner.ui.DebloatViewModel
-import com.example.tvcleaner.ui.DeviceDashboardScreen
 import com.example.tvcleaner.ui.HomeScreen
 import com.example.tvcleaner.ui.RecoveryScreen
 
@@ -100,14 +104,16 @@ class MainActivity : ComponentActivity() {
                     var toolsSubTab by remember { mutableStateOf(0) }
                     var showDiagnosticsStandalone by remember { mutableStateOf(false) }
 
+                    val currentState = connectionState
+
                     if (showDiagnosticsStandalone) {
                         ConnectionDiagnosticsScreen(
-                            connectionState = connectionState,
-                            discoveredEndpoint = "10.84.146.120:5555",
+                            connectionState = currentState,
+                            discoveredEndpoint = if (currentState is ConnectionState.Connected) currentState.deviceInfo.endpoint else "Unknown",
                             onTestCommand = { cmd -> diagnosticsViewModel.executeTestCommand(cmd) },
                             testCommandOutput = testCommandOutput
                         )
-                    } else if (connectionState is ConnectionState.Connected) {
+                    } else if (currentState is ConnectionState.Connected) {
                         Scaffold(
                             bottomBar = {
                                 NavigationBar {
@@ -127,7 +133,7 @@ class MainActivity : ComponentActivity() {
                                         selected = selectedNavTab == 2,
                                         onClick = { selectedNavTab = 2 },
                                         label = { Text("Style") },
-                                        icon = { Icon(Icons.Default.Settings, contentDescription = "Style") }
+                                        icon = { Icon(Icons.Default.Refresh, contentDescription = "Style") }
                                     )
                                     NavigationBarItem(
                                         selected = selectedNavTab == 3,
@@ -148,9 +154,9 @@ class MainActivity : ComponentActivity() {
                                 when (selectedNavTab) {
                                     0 -> {
                                         HomeScreen(
-                                            connectionState = connectionState,
+                                            connectionState = currentState,
                                             onNavigateToClean = { selectedNavTab = 1 },
-                                            onCreateBackup = { debloatViewModel.createManualBackup(connectionState) },
+                                            onCreateBackup = { debloatViewModel.createManualBackup(currentState) },
                                             onNavigateToLauncher = { selectedNavTab = 2; customizeSubTab = 0 },
                                             onNavigateToDiagnostics = { selectedNavTab = 3; toolsSubTab = 0 },
                                             onNavigateToStyle = { selectedNavTab = 2; customizeSubTab = 1 },
@@ -159,7 +165,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                     1 -> {
                                         DebloatScreen(
-                                            connectionState = connectionState,
+                                            connectionState = currentState,
                                             requestedActions = requestedActions,
                                             changePlan = changePlan,
                                             executionProgress = executionProgress,
@@ -167,7 +173,7 @@ class MainActivity : ComponentActivity() {
                                             onUpdateAction = { pkg, action -> debloatViewModel.updateAction(pkg, action) },
                                             onPreparePlan = { pkgs -> debloatViewModel.prepareChangePlan(pkgs) },
                                             onDismissPlan = { debloatViewModel.dismissChangePlan() },
-                                            onExecutePlan = { debloatViewModel.executePlan(connectionState) }
+                                            onExecutePlan = { debloatViewModel.executePlan(currentState) }
                                         )
                                     }
                                     2 -> {
@@ -207,7 +213,7 @@ class MainActivity : ComponentActivity() {
                                                     vendorRestriction = vendorRestriction,
                                                     handoverProgress = handoverProgress,
                                                     operationStatus = launcherOpStatus,
-                                                    onRefresh = { launcherViewModel.refreshLaunchers(connectionState) },
+                                                    onRefresh = { launcherViewModel.refreshLaunchers(currentState) },
                                                     onInstallCustomLauncher = { path -> launcherViewModel.installCustomLauncher(path) },
                                                     onSetDefaultHome = { launcherViewModel.setAsDefaultHome() },
                                                     onDisableStockLauncher = { pkg -> launcherViewModel.safelyDisableStockLauncher(pkg) },
@@ -224,7 +230,7 @@ class MainActivity : ComponentActivity() {
                                                 2 -> AddonsScreen(
                                                     availableAddons = availableAddons,
                                                     operationStatus = themeOpStatus,
-                                                    onRefresh = { personalizationViewModel.refreshAddons(connectionState) },
+                                                    onRefresh = { personalizationViewModel.refreshAddons(currentState) },
                                                     onInstallAddon = { addon -> personalizationViewModel.installAddon(addon) },
                                                     onUninstallAddon = { addon -> personalizationViewModel.uninstallAddon(addon) }
                                                 )
@@ -263,7 +269,6 @@ class MainActivity : ComponentActivity() {
 
                                             when (toolsSubTab) {
                                                 0 -> {
-                                                    val state = connectionState as ConnectionState.Connected
                                                     DiagnosticsScreen(
                                                         privacyReport = privacyReport,
                                                         benchmarkReport = benchmarkReport,
@@ -271,34 +276,35 @@ class MainActivity : ComponentActivity() {
                                                         driftReport = driftReport,
                                                         networkReport = networkReport,
                                                         statusMessage = diagStatus,
-                                                        onRunPrivacyAudit = { diagnosticsViewModel.runPrivacyAudit(connectionState) },
+                                                        onRunPrivacyAudit = { diagnosticsViewModel.runPrivacyAudit(currentState) },
                                                         onRunBenchmark = { diagnosticsViewModel.runBenchmark() },
                                                         onCaptureFirmware = { diagnosticsViewModel.captureFirmwareProfile() },
-                                                        onInspectNetwork = { diagnosticsViewModel.inspectNetworkSecurity(state.deviceInfo.endpoint) }
+                                                        onInspectNetwork = { diagnosticsViewModel.inspectNetworkSecurity(currentState.deviceInfo.endpoint) }
                                                     )
                                                 }
                                                 1 -> {
-                                                    val state = connectionState as ConnectionState.Connected
                                                     ConnectionDiagnosticsScreen(
-                                                        connectionState = connectionState,
-                                                        discoveredEndpoint = state.deviceInfo.endpoint,
+                                                        connectionState = currentState,
+                                                        discoveredEndpoint = currentState.deviceInfo.endpoint,
                                                         onTestCommand = { cmd -> diagnosticsViewModel.executeTestCommand(cmd) },
                                                         testCommandOutput = testCommandOutput
                                                     )
                                                 }
-                                                2 -> RecoveryScreen(
-                                                    snapshots = snapshots,
-                                                    operationStatus = operationStatus,
-                                                    onCreateManualBackup = { debloatViewModel.createManualBackup(connectionState) },
-                                                    onRollback = { id -> debloatViewModel.rollback(id) },
-                                                    onExportBackup = { snapshot -> debloatViewModel.exportBackup(snapshot) },
-                                                    onImportBackup = { json -> debloatViewModel.importBackup(json) }
-                                                )
+                                                2 -> {
+                                                    RecoveryScreen(
+                                                        currentEndpoint = currentState.deviceInfo.endpoint,
+                                                        snapshots = snapshots,
+                                                        operationStatus = operationStatus,
+                                                        onCreateManualBackup = { debloatViewModel.createManualBackup(currentState) },
+                                                        onRollback = { id, endpoint -> debloatViewModel.rollback(id, endpoint) },
+                                                        onExportBackup = { snapshot -> debloatViewModel.exportBackup(snapshot) },
+                                                        onImportBackup = { json -> debloatViewModel.importBackup(json) }
+                                                    )
+                                                }
                                             }
                                         }
                                     }
                                     4 -> {
-                                        val state = connectionState as ConnectionState.Connected
                                         Column(
                                             modifier = Modifier
                                                 .fillMaxSize()
@@ -312,10 +318,28 @@ class MainActivity : ComponentActivity() {
                                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
                                             ) {
                                                 Column(modifier = Modifier.padding(16.dp)) {
-                                                    Text("Active Endpoint: ${state.deviceInfo.endpoint}")
-                                                    Text("Device Model: ${state.deviceInfo.manufacturer} ${state.deviceInfo.model}")
-                                                    Text("Android Version: ${state.deviceInfo.firmware}")
+                                                    Text("Active Endpoint: ${currentState.deviceInfo.endpoint}")
+                                                    Text("Device Model: ${currentState.deviceInfo.manufacturer} ${currentState.deviceInfo.model}")
+                                                    val androidVer = when (currentState.deviceInfo.sdk) {
+                                                        28 -> "Android 9"
+                                                        29 -> "Android 10"
+                                                        30 -> "Android 11"
+                                                        31, 32 -> "Android 12"
+                                                        33 -> "Android 13"
+                                                        34 -> "Android 14"
+                                                        else -> "Android SDK ${currentState.deviceInfo.sdk}"
+                                                    }
+                                                    Text("Android Version: $androidVer")
+                                                    Text("Firmware: ${currentState.deviceInfo.firmware}")
                                                     Text("ADB Protocol: Pure Kotlin Binary Engine / RSA Auth")
+
+                                                    Spacer(modifier = Modifier.height(16.dp))
+                                                    Button(
+                                                        onClick = { connectionViewModel.disconnect() },
+                                                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                                                    ) {
+                                                        Text("Disconnect Device")
+                                                    }
                                                 }
                                             }
                                         }
@@ -325,7 +349,7 @@ class MainActivity : ComponentActivity() {
                         }
                     } else {
                         ConnectionScreen(
-                            connectionState = connectionState,
+                            connectionState = currentState,
                             discoveredDevices = discoveredDevices,
                             onConnect = { endpoint -> connectionViewModel.connectToTv(endpoint) },
                             onOpenDiagnostics = { showDiagnosticsStandalone = true }

@@ -15,5 +15,8 @@ class CatalogParserTest {
 
         val sambaPkg = CatalogParser.parsePackage("com.samba.ssm", true)
         assertEquals(PackageAction.DISABLE, sambaPkg.recommendation)
+
+        val unknownPkg = CatalogParser.parsePackage("com.example.unknown", true)
+        assertEquals(PackageAction.UNKNOWN, unknownPkg.recommendation)
     }
 }

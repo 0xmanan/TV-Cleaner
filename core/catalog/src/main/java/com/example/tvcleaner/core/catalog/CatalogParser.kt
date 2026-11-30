@@ -19,6 +19,7 @@ object CatalogParser {
         "com.android.settings",
         "com.android.systemui",
         "com.android.vending",
+        "com.android.providers.tv",
         "com.google.android.packageinstaller",
         "com.google.android.inputmethod.latin",
         "com.google.android.tungsten.setupwraith",
@@ -101,26 +102,12 @@ object CatalogParser {
             description = "Amazon Prime Video streaming app.",
             cleanupReason = "User video streaming service.",
             riskAssessment = "Disable if unused."
-        ),
-        "com.android.settings" to PackageMetadata(
-            title = "Android Settings",
-            category = "System Core",
-            recommendation = PackageAction.PROTECTED,
-            description = "Core system settings and preferences menu.",
-            cleanupReason = "Essential system menu.",
-            riskAssessment = "PROTECTED: Disabling will render TV configuration inaccessible!"
-        ),
-        "com.android.systemui" to PackageMetadata(
-            title = "System UI",
-            category = "System Core",
-            recommendation = PackageAction.PROTECTED,
-            description = "Android System User Interface, volume bars, and status overlays.",
-            cleanupReason = "Essential system UI layer.",
-            riskAssessment = "PROTECTED: Disabling will cause immediate TV UI system crash!"
         )
     )
 
     fun parsePackage(packageName: String, isSystem: Boolean, isEnabled: Boolean = true): PackageItem {
+        val isProtected = PROTECTED_SYSTEM_PACKAGES.contains(packageName)
+
         val known = KNOWN_CATALOG[packageName]
         if (known != null) {
             return PackageItem(
@@ -129,29 +116,16 @@ object CatalogParser {
                 isSystem = isSystem,
                 isEnabled = isEnabled,
                 category = known.category,
-                recommendation = known.recommendation,
+                recommendation = if (isProtected) PackageAction.PROTECTED else known.recommendation,
                 description = known.description,
                 cleanupReason = known.cleanupReason,
                 riskAssessment = known.riskAssessment
             )
         }
 
-        val isProtected = PROTECTED_SYSTEM_PACKAGES.contains(packageName) ||
-                packageName.contains("launcher", ignoreCase = true) ||
-                packageName.contains(".settings", ignoreCase = true) ||
-                packageName.contains(".systemui", ignoreCase = true) ||
-                packageName.contains(".packageinstaller", ignoreCase = true)
-
-        val isKnownBloat = packageName.contains("telemetry", ignoreCase = true) ||
-                packageName.contains("analytics", ignoreCase = true) ||
-                packageName.contains("samba", ignoreCase = true) ||
-                packageName.contains("bloat", ignoreCase = true) ||
-                packageName.endsWith(".ads", ignoreCase = true)
-
         val recommendation = when {
             isProtected -> PackageAction.PROTECTED
-            isKnownBloat -> PackageAction.DISABLE
-            else -> PackageAction.KEEP
+            else -> PackageAction.UNKNOWN
         }
 
         val defaultTitle = packageName.substringAfterLast('.').replaceFirstChar { it.uppercase() }
@@ -164,8 +138,8 @@ object CatalogParser {
             category = if (isSystem) "System Applications" else "User Installed Applications",
             recommendation = recommendation,
             description = if (isSystem) "System application package." else "Third-party application.",
-            cleanupReason = if (isKnownBloat) "Matches telemetry or advertisement pattern." else "Untouched by default.",
-            riskAssessment = if (isProtected) "CRITICAL: System protected package." else "Review application before disabling."
+            cleanupReason = "Unknown package. Unverified impact.",
+            riskAssessment = if (isProtected) "CRITICAL: System protected package." else "UNKNOWN: Do not disable without device-specific evidence."
         )
     }
 }

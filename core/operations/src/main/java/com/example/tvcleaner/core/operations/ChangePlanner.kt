@@ -31,11 +31,12 @@ object ChangePlanner {
 
         for (pkg in packages) {
             val isProtected = SafetyPolicy.isProtected(pkg.packageName)
+            // DEFAULT IS KEEP. IF NOT IN MAP, NO MUTATION.
             val reqAction = requestedActions[pkg.packageName] ?: PackageAction.KEEP
 
             if (isProtected) {
                 protectedCount++
-                if (reqAction != PackageAction.KEEP && reqAction != PackageAction.PROTECTED && reqAction != PackageAction.UNKNOWN) {
+                if (reqAction == PackageAction.DISABLE) {
                     planItems.add(
                         ChangePlanItem(
                             packageName = pkg.packageName,
@@ -51,8 +52,9 @@ object ChangePlanner {
                 continue
             }
 
-            // KEEP or UNKNOWN means DO NOTHING
-            if (reqAction == PackageAction.KEEP || reqAction == PackageAction.UNKNOWN) {
+            // KEEP or UNKNOWN means DO NOTHING.
+            // We only generate a plan item if we are actually making a change (Disabling an enabled app, or Enabling a disabled app)
+            if (reqAction == PackageAction.KEEP || reqAction == PackageAction.UNKNOWN || reqAction == PackageAction.PROTECTED) {
                 continue
             }
 
