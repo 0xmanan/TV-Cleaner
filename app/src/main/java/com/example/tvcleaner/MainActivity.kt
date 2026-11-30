@@ -6,13 +6,18 @@ import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -43,6 +48,7 @@ import com.example.tvcleaner.ui.ConnectionViewModel
 import com.example.tvcleaner.ui.DebloatScreen
 import com.example.tvcleaner.ui.DebloatViewModel
 import com.example.tvcleaner.ui.DeviceDashboardScreen
+import com.example.tvcleaner.ui.HomeScreen
 import com.example.tvcleaner.ui.RecoveryScreen
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -109,31 +115,31 @@ class MainActivity : ComponentActivity() {
                                         selected = selectedNavTab == 0,
                                         onClick = { selectedNavTab = 0 },
                                         label = { Text("Home") },
-                                        icon = { Text("📺") }
+                                        icon = { Icon(Icons.Default.Home, contentDescription = "Home") }
                                     )
                                     NavigationBarItem(
                                         selected = selectedNavTab == 1,
                                         onClick = { selectedNavTab = 1 },
                                         label = { Text("Clean") },
-                                        icon = { Text("🧹") }
+                                        icon = { Icon(Icons.Default.Delete, contentDescription = "Clean") }
                                     )
                                     NavigationBarItem(
                                         selected = selectedNavTab == 2,
                                         onClick = { selectedNavTab = 2 },
-                                        label = { Text("Customize") },
-                                        icon = { Text("🎨") }
+                                        label = { Text("Style") },
+                                        icon = { Icon(Icons.Default.Settings, contentDescription = "Style") }
                                     )
                                     NavigationBarItem(
                                         selected = selectedNavTab == 3,
                                         onClick = { selectedNavTab = 3 },
                                         label = { Text("Tools") },
-                                        icon = { Text("🛠️") }
+                                        icon = { Icon(Icons.Default.Build, contentDescription = "Tools") }
                                     )
                                     NavigationBarItem(
                                         selected = selectedNavTab == 4,
                                         onClick = { selectedNavTab = 4 },
                                         label = { Text("Settings") },
-                                        icon = { Text("⚙️") }
+                                        icon = { Icon(Icons.Default.Settings, contentDescription = "Settings") }
                                     )
                                 }
                             }
@@ -141,11 +147,14 @@ class MainActivity : ComponentActivity() {
                             Box(modifier = Modifier.padding(innerPadding)) {
                                 when (selectedNavTab) {
                                     0 -> {
-                                        val state = connectionState as ConnectionState.Connected
-                                        DeviceDashboardScreen(
-                                            deviceInfo = state.deviceInfo,
-                                            packages = state.packages,
-                                            onDisconnect = { connectionViewModel.disconnect() }
+                                        HomeScreen(
+                                            connectionState = connectionState,
+                                            onNavigateToClean = { selectedNavTab = 1 },
+                                            onCreateBackup = { debloatViewModel.createManualBackup(connectionState) },
+                                            onNavigateToLauncher = { selectedNavTab = 2; customizeSubTab = 0 },
+                                            onNavigateToDiagnostics = { selectedNavTab = 3; toolsSubTab = 0 },
+                                            onNavigateToStyle = { selectedNavTab = 2; customizeSubTab = 1 },
+                                            onOpenSettings = { selectedNavTab = 4 }
                                         )
                                     }
                                     1 -> {

@@ -8,6 +8,8 @@ import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 
 class AdbProtocolTest {
 
@@ -65,6 +67,35 @@ class AdbProtocolTest {
         } finally {
             keyDir.deleteRecursively()
         }
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun testMalformedHeaderPayloadBounds() {
+        val buffer = ByteBuffer.allocate(24).order(ByteOrder.LITTLE_ENDIAN)
+        val cmd = AdbMessage.CMD_CNXN
+        buffer.putInt(cmd)
+        buffer.putInt(0)
+        buffer.putInt(0)
+        buffer.putInt(32 * 1024 * 1024) // 32MB exceeds 16MB max
+        buffer.putInt(0)
+        buffer.putInt(cmd xor -0x1)
+
+        val inStream = ByteArrayInputStream(buffer.array())
+        AdbMessage.readFrom(inStream)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun testHeaderMagicMismatch() {
+        val buffer = ByteBuffer.allocate(24).order(ByteOrder.LITTLE_ENDIAN)
+        buffer.putInt(AdbMessage.CMD_CNXN)
+        buffer.putInt(0)
+        buffer.putInt(0)
+        buffer.putInt(0)
+        buffer.putInt(0)
+        buffer.putInt(0x12345678) // Mismatched magic
+
+        val inStream = ByteArrayInputStream(buffer.array())
+        AdbMessage.readFrom(inStream)
     }
 
     @Test

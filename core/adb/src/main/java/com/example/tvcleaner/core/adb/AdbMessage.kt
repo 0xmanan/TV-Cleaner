@@ -43,6 +43,7 @@ data class AdbMessage(
 
     companion object {
         const val HEADER_LENGTH = 24
+        const val MAX_PAYLOAD_SIZE = 16 * 1024 * 1024 // 16 MB max payload bound
 
         const val CMD_SYNC = 0x434e5953
         const val CMD_CNXN = 0x4e584e43
@@ -82,6 +83,7 @@ data class AdbMessage(
             val magic = buffer.int
 
             require(command xor -0x1 == magic) { "ADB header magic mismatch" }
+            require(dataLength in 0..MAX_PAYLOAD_SIZE) { "ADB message payload size $dataLength exceeds maximum limit of $MAX_PAYLOAD_SIZE bytes" }
 
             val payloadBuffer = ByteArray(dataLength)
             var payloadRead = 0

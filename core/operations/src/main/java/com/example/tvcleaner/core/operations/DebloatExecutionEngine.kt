@@ -36,6 +36,13 @@ class DebloatExecutionEngine(
         adbTransport: AdbTransport
     ): Result<String> = withContext(Dispatchers.IO) {
         try {
+            val executableItems = plan.items.filter { !it.isProtected && it.requestedAction == PackageAction.DISABLE && it.isEnabled }
+            val totalSteps = executableItems.size
+
+            if (totalSteps == 0) {
+                return@withContext Result.failure(IllegalArgumentException("No package mutations selected in plan"))
+            }
+
             val snapshotId = UUID.randomUUID().toString()
             val timestamp = System.currentTimeMillis()
 
@@ -50,13 +57,6 @@ class DebloatExecutionEngine(
             )
             snapshotDao.insertSnapshot(snapshotEntity)
 
-            val executableItems = plan.items.filter { !it.isProtected && (it.requestedAction == PackageAction.DISABLE || it.requestedAction == PackageAction.KEEP) }
-            val totalSteps = executableItems.size
-
-            if (totalSteps == 0) {
-                return@withContext Result.success(snapshotId)
-            }
-
             for ((index, item) in executableItems.withIndex()) {
                 val preState = if (item.isEnabled) "enabled" else "disabled"
                 val journal = OperationJournalEntity(
@@ -70,14 +70,9 @@ class DebloatExecutionEngine(
                 )
                 val journalId = journalDao.insertJournal(journal)
 
-                _progress.value = ExecutionProgress(index + 1, totalSteps, item.packageName, "Executing ${item.requestedAction.name}")
+                _progress.value = ExecutionProgress(index + 1, totalSteps, item.packageName, "Disabling ${item.label}")
 
-                val cmd = when (item.requestedAction) {
-                    PackageAction.DISABLE -> "pm disable-user --user 0 ${item.packageName}"
-                    PackageAction.KEEP -> "pm enable ${item.packageName}"
-                    else -> continue
-                }
-
+                val cmd = "pm disable-user --user 0 ${item.packageName}"
                 val shellResult = adbTransport.shell(cmd)
 
                 if (shellResult.isFailure) {
@@ -87,18 +82,22 @@ class DebloatExecutionEngine(
                 }
 
                 val verifyResult = adbTransport.shell("pm list packages -d")
-                val disabledList = verifyResult.getOrDefault("")
-                val isDisabledNow = disabledList.contains("package:${item.packageName}")
-
-                val expectedDisabled = item.requestedAction == PackageAction.DISABLE
-                if (isDisabledNow != expectedDisabled) {
+                if (verifyResult.isFailure) {
                     journalDao.updateJournal(journal.copy(journalId = journalId, status = "FAILED"))
                     _progress.value = null
-                    return@withContext Result.failure(IllegalStateException("Verification failed for package ${item.packageName}: state on TV did not match requested change!"))
+                    return@withContext Result.failure(IllegalStateException("Post-state verification query failed for package ${item.packageName}"))
                 }
 
-                val postState = if (isDisabledNow) "disabled" else "enabled"
-                journalDao.updateJournal(journal.copy(journalId = journalId, postState = postState, status = "SUCCESS"))
+                val disabledList = verifyResult.getOrThrow()
+                val isDisabledNow = disabledList.lineSequence().any { it.trim() == "package:${item.packageName}" }
+
+                if (!isDisabledNow) {
+                    journalDao.updateJournal(journal.copy(journalId = journalId, status = "FAILED"))
+                    _progress.value = null
+                    return@withContext Result.failure(IllegalStateException("Verification failed for package ${item.packageName}: application remained enabled on TV!"))
+                }
+
+                journalDao.updateJournal(journal.copy(journalId = journalId, postState = "disabled", status = "SUCCESS"))
             }
 
             _progress.value = null

@@ -35,7 +35,7 @@ object ChangePlanner {
 
             if (isProtected) {
                 protectedCount++
-                if (reqAction != PackageAction.KEEP && reqAction != PackageAction.PROTECTED) {
+                if (reqAction != PackageAction.KEEP && reqAction != PackageAction.PROTECTED && reqAction != PackageAction.UNKNOWN) {
                     planItems.add(
                         ChangePlanItem(
                             packageName = pkg.packageName,
@@ -47,8 +47,13 @@ object ChangePlanner {
                             warningNote = "CRITICAL: Protected system package cannot be disabled or modified!"
                         )
                     )
-                    continue
                 }
+                continue
+            }
+
+            // KEEP or UNKNOWN means DO NOTHING
+            if (reqAction == PackageAction.KEEP || reqAction == PackageAction.UNKNOWN) {
+                continue
             }
 
             if (reqAction == PackageAction.DISABLE && pkg.isEnabled) {
@@ -62,19 +67,6 @@ object ChangePlanner {
                         requestedAction = PackageAction.DISABLE,
                         isProtected = false,
                         warningNote = if (pkg.isSystem) "System application will be disabled for user 0" else null
-                    )
-                )
-            } else if (reqAction == PackageAction.KEEP && !pkg.isEnabled) {
-                changesCount++
-                planItems.add(
-                    ChangePlanItem(
-                        packageName = pkg.packageName,
-                        label = pkg.label,
-                        isSystem = pkg.isSystem,
-                        isEnabled = pkg.isEnabled,
-                        requestedAction = PackageAction.KEEP,
-                        isProtected = false,
-                        warningNote = "Package will be re-enabled"
                     )
                 )
             }
