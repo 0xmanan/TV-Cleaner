@@ -20,7 +20,7 @@ interface AdbTransport {
 
 class FakeAdbTransport : AdbTransport {
     override suspend fun connect(endpoint: String): Result<DeviceInfo> {
-        return Result.success(DeviceInfo("mock-device", "Google", "Android TV", 34, "TEST_BUILD", endpoint))
+        return Result.success(DeviceInfo("mock-device", "Google", "Android TV", 34, "14", "TEST_BUILD", endpoint))
     }
 
     override suspend fun disconnect() {}

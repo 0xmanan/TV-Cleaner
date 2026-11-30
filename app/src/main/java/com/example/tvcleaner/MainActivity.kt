@@ -333,16 +333,7 @@ class MainActivity : ComponentActivity() {
                                                 Column(modifier = Modifier.padding(16.dp)) {
                                                     Text("Active Endpoint: ${currentState.deviceInfo.endpoint}")
                                                     Text("Device Model: ${currentState.deviceInfo.manufacturer} ${currentState.deviceInfo.model}")
-                                                    val androidVer = when (currentState.deviceInfo.sdk) {
-                                                        28 -> "Android 9"
-                                                        29 -> "Android 10"
-                                                        30 -> "Android 11"
-                                                        31, 32 -> "Android 12"
-                                                        33 -> "Android 13"
-                                                        34 -> "Android 14"
-                                                        else -> "Android SDK ${currentState.deviceInfo.sdk}"
-                                                    }
-                                                    Text("Android Version: $androidVer")
+                                                    Text("Android Version: Android ${currentState.deviceInfo.androidVersion} (API ${currentState.deviceInfo.sdk})")
                                                     Text("Firmware: ${currentState.deviceInfo.firmware}")
                                                     Text("ADB Protocol: Pure Kotlin Binary Engine / RSA Auth")
 

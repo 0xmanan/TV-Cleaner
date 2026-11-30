@@ -216,7 +216,8 @@ class AdbConnection(
             val manufacturer = queryGetProp("ro.product.manufacturer").getOrDefault("Unknown")
             val model = queryGetProp("ro.product.model").getOrDefault("Unknown")
             val sdkStr = queryGetProp("ro.build.version.sdk").getOrDefault("0")
-            val releaseStr = queryGetProp("ro.build.version.release").getOrDefault("Unknown")
+            val androidVerStr = queryGetProp("ro.build.version.release").getOrDefault("Unknown")
+            val releaseStr = queryGetProp("ro.build.version.incremental").getOrDefault("Unknown")
             val fingerprintStr = queryGetProp("ro.build.fingerprint").getOrDefault("Unknown")
 
             val devInfo = DeviceInfo(
@@ -224,7 +225,8 @@ class AdbConnection(
                 manufacturer = if (manufacturer.isNotBlank()) manufacturer else "Unknown",
                 model = if (model.isNotBlank()) model else "Unknown",
                 sdk = sdkStr.toIntOrNull() ?: 0,
-                firmware = if (releaseStr != "Unknown") "Android $releaseStr ($fingerprintStr)" else fingerprintStr,
+                androidVersion = androidVerStr,
+                firmware = if (releaseStr != "Unknown") "Incremental $releaseStr ($fingerprintStr)" else fingerprintStr,
                 endpoint = "$host:$port"
             )
             connectedDeviceInfo = devInfo

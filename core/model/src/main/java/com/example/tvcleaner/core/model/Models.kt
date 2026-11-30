@@ -8,6 +8,7 @@ data class DeviceInfo(
     val manufacturer: String,
     val model: String,
     val sdk: Int,
+    val androidVersion: String,
     val firmware: String,
     val endpoint: String
 )

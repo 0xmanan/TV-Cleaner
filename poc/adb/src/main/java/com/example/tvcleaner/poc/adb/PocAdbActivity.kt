@@ -1,5 +1,6 @@
 package com.example.tvcleaner.poc.adb
 
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -12,13 +13,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.flyfishxu.kadb.Kadb
+import dadb.AdbKeyPair
+import dadb.Dadb
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.security.MessageDigest
 
 class PocAdbViewModel : ViewModel() {
     private val _logs = MutableStateFlow("")
@@ -27,25 +31,24 @@ class PocAdbViewModel : ViewModel() {
     private val _isConnected = MutableStateFlow(false)
     val isConnected: StateFlow<Boolean> = _isConnected.asStateFlow()
 
-    private var activeKadb: Kadb? = null
+    private var activeDadb: Dadb? = null
+    private var adbKeyPair: AdbKeyPair? = null
 
     private fun log(msg: String) {
         _logs.value = "${_logs.value}\n[${System.currentTimeMillis() % 100000}] $msg"
     }
 
-    fun pairDevice(ip: String, pairingPortStr: String, pairingCode: String) {
-        viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                try {
-                    val port = pairingPortStr.toIntOrNull() ?: 37000
-                    log("Attempting Wireless TLS Pairing with $ip:$port using code $pairingCode...")
+    fun initKeyPair(context: Context) {
+        if (adbKeyPair == null) {
+            val keyDir = File(context.filesDir, "adb_keys").apply { mkdirs() }
+            val privKeyFile = File(keyDir, "adbkey")
+            val pubKeyFile = File(keyDir, "adbkey.pub")
 
-                    val result = Kadb.pair(ip, port, pairingCode)
-                    log("Pairing result: $result")
-                } catch (e: Exception) {
-                    log("Pairing exception: ${e.localizedMessage}")
-                }
+            if (!privKeyFile.exists() || !pubKeyFile.exists()) {
+                AdbKeyPair.generate(privKeyFile, pubKeyFile)
             }
+
+            adbKeyPair = AdbKeyPair.read(privKeyFile, pubKeyFile)
         }
     }
 
@@ -54,10 +57,10 @@ class PocAdbViewModel : ViewModel() {
             withContext(Dispatchers.IO) {
                 try {
                     val port = connectPortStr.toIntOrNull() ?: 5555
-                    log("Connecting to $ip:$port via Kadb...")
+                    log("Connecting to $ip:$port via Dadb...")
 
-                    val kadb = Kadb(ip, port)
-                    activeKadb = kadb
+                    val dadb = Dadb.create(ip, port, adbKeyPair!!)
+                    activeDadb = dadb
                     _isConnected.value = true
                     log("Connected successfully to $ip:$port!")
                 } catch (e: Exception) {
@@ -72,20 +75,33 @@ class PocAdbViewModel : ViewModel() {
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
                 try {
-                    val kadb = activeKadb ?: run {
+                    val dadb = activeDadb ?: run {
                         log("Error: Not connected")
                         return@withContext
                     }
                     log("Reading device info via getprop...")
-                    val model = kadb.shell("getprop ro.product.model").output.trim()
-                    val manufacturer = kadb.shell("getprop ro.product.manufacturer").output.trim()
-                    val sdk = kadb.shell("getprop ro.build.version.sdk").output.trim()
-                    val release = kadb.shell("getprop ro.build.version.release").output.trim()
-                    val fingerprint = kadb.shell("getprop ro.build.fingerprint").output.trim()
 
-                    log("Device Info:\n  Manufacturer: $manufacturer\n  Model: $model\n  SDK: $sdk\n  Android Release: $release\n  Fingerprint: $fingerprint")
+                    val modelRes = dadb.shell("getprop ro.product.model")
+                    val model = if (modelRes.exitCode == 0) modelRes.allOutput.trim() else "Unknown"
+
+                    val manRes = dadb.shell("getprop ro.product.manufacturer")
+                    val manufacturer = if (manRes.exitCode == 0) manRes.allOutput.trim() else "Unknown"
+
+                    val sdkRes = dadb.shell("getprop ro.build.version.sdk")
+                    val sdk = if (sdkRes.exitCode == 0) sdkRes.allOutput.trim() else "Unknown"
+
+                    val relRes = dadb.shell("getprop ro.build.version.release")
+                    val release = if (relRes.exitCode == 0) relRes.allOutput.trim() else "Unknown"
+                    
+                    val fpRes = dadb.shell("getprop ro.build.fingerprint")
+                    val fingerprint = if (fpRes.exitCode == 0) fpRes.allOutput.trim() else "Unknown"
+
+                    log("Device Info:\n  Manufacturer: $manufacturer\n  Model: $model\n  Android: $release (API $sdk)\n  Fingerprint: $fingerprint")
                 } catch (e: Exception) {
                     log("Read Device Info Error: ${e.localizedMessage}")
+                    if (e.message?.contains("pipe") == true || e.message?.contains("EOF") == true) {
+                        disconnect()
+                    }
                 }
             }
         }
@@ -95,22 +111,94 @@ class PocAdbViewModel : ViewModel() {
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
                 try {
-                    val kadb = activeKadb ?: run {
+                    val dadb = activeDadb ?: run {
                         log("Error: Not connected")
                         return@withContext
                     }
                     log("Querying installed packages...")
-                    val allPkgsStr = kadb.shell("pm list packages").output
-                    val sysPkgsStr = kadb.shell("pm list packages -s").output
-                    val thirdPartyPkgsStr = kadb.shell("pm list packages -3").output
 
-                    val allLines = allPkgsStr.lineSequence().filter { it.startsWith("package:") }.toList()
-                    val sysLines = sysPkgsStr.lineSequence().filter { it.startsWith("package:") }.toList()
-                    val thirdLines = thirdPartyPkgsStr.lineSequence().filter { it.startsWith("package:") }.toList()
+                    val allPkgsStr = dadb.shell("pm list packages").allOutput
+                    val sysPkgsStr = dadb.shell("pm list packages -s").allOutput
+                    val thirdPartyPkgsStr = dadb.shell("pm list packages -3").allOutput
+                    val disabledPkgsStr = dadb.shell("pm list packages -d").allOutput
 
-                    log("Packages Summary:\n  Total: ${allLines.size}\n  System (-s): ${sysLines.size}\n  Third-Party (-3): ${thirdLines.size}\n\nSample Packages:\n${allLines.take(10).joinToString("\n")}")
+                    val allLines = allPkgsStr.split('\n').filter { it.trim().startsWith("package:") }
+                    val sysLines = sysPkgsStr.split('\n').filter { it.trim().startsWith("package:") }
+                    val thirdLines = thirdPartyPkgsStr.split('\n').filter { it.trim().startsWith("package:") }
+                    val disabledLines = disabledPkgsStr.split('\n').filter { it.trim().startsWith("package:") }
+
+                    log("Packages Summary:\n  Total: ${allLines.size}\n  System (-s): ${sysLines.size}\n  Third-Party (-3): ${thirdLines.size}\n  Disabled (-d): ${disabledLines.size}\n\nSample Packages:\n${allLines.take(5).joinToString("\n")}")
                 } catch (e: Exception) {
                     log("List Packages Error: ${e.localizedMessage}")
+                }
+            }
+        }
+    }
+
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val bytes = file.readBytes()
+        val hash = digest.digest(bytes)
+        return hash.joinToString("") { "%02x".format(it) }
+    }
+
+    private fun sha256Bytes(bytes: ByteArray): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val hash = digest.digest(bytes)
+        return hash.joinToString("") { "%02x".format(it) }
+    }
+
+    fun testBinaryFileTransfer(context: Context, sizeKb: Int) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                try {
+                    val dadb = activeDadb ?: run {
+                        log("Error: Not connected")
+                        return@withContext
+                    }
+
+                    val sizeBytes = sizeKb * 1024
+                    log("--- Starting Binary Transfer Test (${sizeKb} KB) ---")
+
+                    // Generate random file
+                    val localIn = File(context.cacheDir, "test_in.bin")
+                    val localOut = File(context.cacheDir, "test_out.bin")
+                    val remotePath = "/data/local/tmp/test_${sizeKb}kb.bin"
+
+                    val randomBytes = ByteArray(sizeBytes)
+                    java.util.Random().nextBytes(randomBytes)
+                    localIn.writeBytes(randomBytes)
+
+                    val originalHash = sha256(localIn)
+                    log("Original SHA-256: ${originalHash.take(12)}...")
+
+                    val startPush = System.currentTimeMillis()
+                    dadb.push(localIn, remotePath, 438, localIn.length()) // 438 is 0666 octal
+                    val pushDuration = System.currentTimeMillis() - startPush
+                    log("Dadb.push successful! Took ${pushDuration}ms")
+
+                    val startPull = System.currentTimeMillis()
+                    dadb.pull(localOut, remotePath)
+                    val pullDuration = System.currentTimeMillis() - startPull
+                    log("Dadb.pull successful! Took ${pullDuration}ms")
+
+                    val pulledHash = sha256(localOut)
+                    log("Pulled SHA-256: ${pulledHash.take(12)}...")
+
+                    if (originalHash == pulledHash) {
+                        log("VERIFICATION SUCCESS: Checksums match.")
+                    } else {
+                        log("VERIFICATION FAILED: Checksums differ!")
+                    }
+
+                    log("Cleaning up...")
+                    val rmRes = dadb.shell("rm -f $remotePath")
+                    log("Clean up remote file (exit code ${rmRes.exitCode})")
+                    localIn.delete()
+                    localOut.delete()
+                    log("--- Test Complete ---")
+                } catch (e: Exception) {
+                    log("Transfer Error: ${e.localizedMessage}")
                 }
             }
         }
@@ -120,9 +208,9 @@ class PocAdbViewModel : ViewModel() {
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
                 try {
-                    activeKadb?.close()
+                    activeDadb?.close()
                 } catch (_: Exception) {}
-                activeKadb = null
+                activeDadb = null
                 _isConnected.value = false
                 log("Disconnected")
             }
@@ -135,6 +223,8 @@ class PocAdbActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        viewModel.initKeyPair(this)
+
         setContent {
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
@@ -150,14 +240,12 @@ class PocAdbActivity : ComponentActivity() {
 fun PocScreen(viewModel: PocAdbViewModel) {
     var ip by remember { mutableStateOf("192.168.1.50") }
     var connectPort by remember { mutableStateOf("5555") }
-    var pairingPort by remember { mutableStateOf("37000") }
-    var pairingCode by remember { mutableStateOf("123456") }
 
     val logs by viewModel.logs.collectAsState()
     val isConnected by viewModel.isConnected.collectAsState()
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text("PoC ADB Controller (Kadb)") }) }
+        topBar = { TopAppBar(title = { Text("Phase 1: Transport Baseline PoC") }) }
     ) { padding ->
         Column(
             modifier = Modifier
@@ -174,25 +262,10 @@ fun PocScreen(viewModel: PocAdbViewModel) {
                 modifier = Modifier.fillMaxWidth()
             )
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = connectPort,
-                    onValueChange = { connectPort = it },
-                    label = { Text("Connect Port") },
-                    modifier = Modifier.weight(1f)
-                )
-                OutlinedTextField(
-                    value = pairingPort,
-                    onValueChange = { pairingPort = it },
-                    label = { Text("Pairing Port") },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
             OutlinedTextField(
-                value = pairingCode,
-                onValueChange = { pairingCode = it },
-                label = { Text("6-Digit Pairing Code") },
+                value = connectPort,
+                onValueChange = { connectPort = it },
+                label = { Text("Connect Port") },
                 modifier = Modifier.fillMaxWidth()
             )
 
@@ -201,17 +274,20 @@ fun PocScreen(viewModel: PocAdbViewModel) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Button(
-                    onClick = { viewModel.pairDevice(ip, pairingPort, pairingCode) },
+                    onClick = { viewModel.connectDevice(ip, connectPort) },
+                    enabled = !isConnected,
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text("Pair (TLS)")
+                    Text("Connect (Dadb)")
                 }
 
                 Button(
-                    onClick = { viewModel.connectDevice(ip, connectPort) },
+                    onClick = { viewModel.disconnect() },
+                    enabled = isConnected,
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text("Connect")
+                    Text("Disconnect")
                 }
             }
 
@@ -232,17 +308,26 @@ fun PocScreen(viewModel: PocAdbViewModel) {
                     enabled = isConnected,
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text("List Packages")
+                    Text("Packages")
                 }
             }
 
-            Button(
-                onClick = { viewModel.disconnect() },
-                enabled = isConnected,
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                modifier = Modifier.fillMaxWidth()
+            Text("Binary Transfer Test (Push/Pull/Hash)", style = MaterialTheme.typography.labelLarge)
+            val context = androidx.compose.ui.platform.LocalContext.current
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("Disconnect")
+                Button(onClick = { viewModel.testBinaryFileTransfer(context, 1) }, enabled = isConnected, modifier = Modifier.weight(1f)) {
+                    Text("1 KB")
+                }
+                Button(onClick = { viewModel.testBinaryFileTransfer(context, 1024) }, enabled = isConnected, modifier = Modifier.weight(1f)) {
+                    Text("1 MB")
+                }
+                Button(onClick = { viewModel.testBinaryFileTransfer(context, 10 * 1024) }, enabled = isConnected, modifier = Modifier.weight(1f)) {
+                    Text("10 MB")
+                }
             }
 
             Text("Connection & Command Output Logs:", style = MaterialTheme.typography.titleSmall)
