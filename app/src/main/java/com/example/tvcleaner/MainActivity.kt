@@ -5,12 +5,21 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.collectAsState
@@ -19,7 +28,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.example.tvcleaner.core.model.ConnectionState
+import com.example.tvcleaner.feature.diagnostics.ConnectionDiagnosticsScreen
 import com.example.tvcleaner.feature.diagnostics.DiagnosticsScreen
 import com.example.tvcleaner.feature.diagnostics.DiagnosticsViewModel
 import com.example.tvcleaner.feature.launcher.AddonsScreen
@@ -34,6 +45,7 @@ import com.example.tvcleaner.ui.DebloatViewModel
 import com.example.tvcleaner.ui.DeviceDashboardScreen
 import com.example.tvcleaner.ui.RecoveryScreen
 
+@OptIn(ExperimentalMaterial3Api::class)
 class MainActivity : ComponentActivity() {
     private val connectionViewModel: ConnectionViewModel by viewModels()
     private val debloatViewModel: DebloatViewModel by viewModels()
@@ -75,60 +87,59 @@ class MainActivity : ComponentActivity() {
                     val driftReport by diagnosticsViewModel.driftReport.collectAsState()
                     val networkReport by diagnosticsViewModel.networkReport.collectAsState()
                     val diagStatus by diagnosticsViewModel.statusMessage.collectAsState()
+                    val testCommandOutput by diagnosticsViewModel.testCommandOutput.collectAsState()
 
-                    var selectedTab by remember { mutableStateOf(0) }
+                    var selectedNavTab by remember { mutableStateOf(0) }
+                    var customizeSubTab by remember { mutableStateOf(0) }
+                    var toolsSubTab by remember { mutableStateOf(0) }
+                    var showDiagnosticsStandalone by remember { mutableStateOf(false) }
 
-                    if (connectionState is ConnectionState.Connected) {
+                    if (showDiagnosticsStandalone) {
+                        ConnectionDiagnosticsScreen(
+                            connectionState = connectionState,
+                            discoveredEndpoint = "10.84.146.120:5555",
+                            onTestCommand = { cmd -> diagnosticsViewModel.executeTestCommand(cmd) },
+                            testCommandOutput = testCommandOutput
+                        )
+                    } else if (connectionState is ConnectionState.Connected) {
                         Scaffold(
                             bottomBar = {
                                 NavigationBar {
                                     NavigationBarItem(
-                                        selected = selectedTab == 0,
-                                        onClick = { selectedTab = 0 },
-                                        label = { Text("Dashboard") },
+                                        selected = selectedNavTab == 0,
+                                        onClick = { selectedNavTab = 0 },
+                                        label = { Text("Home") },
                                         icon = { Text("📺") }
                                     )
                                     NavigationBarItem(
-                                        selected = selectedTab == 1,
-                                        onClick = { selectedTab = 1 },
-                                        label = { Text("Debloat") },
+                                        selected = selectedNavTab == 1,
+                                        onClick = { selectedNavTab = 1 },
+                                        label = { Text("Clean") },
                                         icon = { Text("🧹") }
                                     )
                                     NavigationBarItem(
-                                        selected = selectedTab == 2,
-                                        onClick = { selectedTab = 2 },
-                                        label = { Text("Launcher") },
-                                        icon = { Text("🏠") }
-                                    )
-                                    NavigationBarItem(
-                                        selected = selectedTab == 3,
-                                        onClick = { selectedTab = 3 },
-                                        label = { Text("Themes") },
+                                        selected = selectedNavTab == 2,
+                                        onClick = { selectedNavTab = 2 },
+                                        label = { Text("Customize") },
                                         icon = { Text("🎨") }
                                     )
                                     NavigationBarItem(
-                                        selected = selectedTab == 4,
-                                        onClick = { selectedTab = 4 },
-                                        label = { Text("Add-ons") },
-                                        icon = { Text("🧩") }
+                                        selected = selectedNavTab == 3,
+                                        onClick = { selectedNavTab = 3 },
+                                        label = { Text("Tools") },
+                                        icon = { Text("🛠️") }
                                     )
                                     NavigationBarItem(
-                                        selected = selectedTab == 5,
-                                        onClick = { selectedTab = 5 },
-                                        label = { Text("Diagnostics") },
-                                        icon = { Text("🔍") }
-                                    )
-                                    NavigationBarItem(
-                                        selected = selectedTab == 6,
-                                        onClick = { selectedTab = 6 },
-                                        label = { Text("Recovery") },
-                                        icon = { Text("💾") }
+                                        selected = selectedNavTab == 4,
+                                        onClick = { selectedNavTab = 4 },
+                                        label = { Text("Settings") },
+                                        icon = { Text("⚙️") }
                                     )
                                 }
                             }
                         ) { innerPadding ->
                             Box(modifier = Modifier.padding(innerPadding)) {
-                                when (selectedTab) {
+                                when (selectedNavTab) {
                                     0 -> {
                                         val state = connectionState as ConnectionState.Connected
                                         DeviceDashboardScreen(
@@ -151,61 +162,154 @@ class MainActivity : ComponentActivity() {
                                         )
                                     }
                                     2 -> {
-                                        LauncherManagementScreen(
-                                            activeHome = activeHome,
-                                            installedLaunchers = installedLaunchers,
-                                            vendorRestriction = vendorRestriction,
-                                            handoverProgress = handoverProgress,
-                                            operationStatus = launcherOpStatus,
-                                            onRefresh = { launcherViewModel.refreshLaunchers(connectionState) },
-                                            onInstallCustomLauncher = { path -> launcherViewModel.installCustomLauncher(path) },
-                                            onSetDefaultHome = { launcherViewModel.setAsDefaultHome() },
-                                            onDisableStockLauncher = { pkg -> launcherViewModel.safelyDisableStockLauncher(pkg) },
-                                            onRestoreStockLauncher = { pkg, act -> launcherViewModel.restoreStockLauncher(pkg, act) }
-                                        )
+                                        Column(modifier = Modifier.fillMaxSize()) {
+                                            SingleChoiceSegmentedButtonRow(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(8.dp)
+                                            ) {
+                                                SegmentedButton(
+                                                    selected = customizeSubTab == 0,
+                                                    onClick = { customizeSubTab = 0 },
+                                                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3)
+                                                ) {
+                                                    Text("Launcher")
+                                                }
+                                                SegmentedButton(
+                                                    selected = customizeSubTab == 1,
+                                                    onClick = { customizeSubTab = 1 },
+                                                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3)
+                                                ) {
+                                                    Text("Themes")
+                                                }
+                                                SegmentedButton(
+                                                    selected = customizeSubTab == 2,
+                                                    onClick = { customizeSubTab = 2 },
+                                                    shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3)
+                                                ) {
+                                                    Text("Add-ons")
+                                                }
+                                            }
+
+                                            when (customizeSubTab) {
+                                                0 -> LauncherManagementScreen(
+                                                    activeHome = activeHome,
+                                                    installedLaunchers = installedLaunchers,
+                                                    vendorRestriction = vendorRestriction,
+                                                    handoverProgress = handoverProgress,
+                                                    operationStatus = launcherOpStatus,
+                                                    onRefresh = { launcherViewModel.refreshLaunchers(connectionState) },
+                                                    onInstallCustomLauncher = { path -> launcherViewModel.installCustomLauncher(path) },
+                                                    onSetDefaultHome = { launcherViewModel.setAsDefaultHome() },
+                                                    onDisableStockLauncher = { pkg -> launcherViewModel.safelyDisableStockLauncher(pkg) },
+                                                    onRestoreStockLauncher = { pkg, act -> launcherViewModel.restoreStockLauncher(pkg, act) }
+                                                )
+                                                1 -> ThemePersonalizationScreen(
+                                                    availableThemes = availableThemes,
+                                                    selectedTheme = selectedTheme,
+                                                    operationStatus = themeOpStatus,
+                                                    onSelectTheme = { theme -> personalizationViewModel.selectTheme(theme) },
+                                                    onApplyTheme = { personalizationViewModel.applyThemeToTv() },
+                                                    onPushWallpaper = { bytes -> personalizationViewModel.pushWallpaperToTv(bytes) }
+                                                )
+                                                2 -> AddonsScreen(
+                                                    availableAddons = availableAddons,
+                                                    operationStatus = themeOpStatus,
+                                                    onRefresh = { personalizationViewModel.refreshAddons(connectionState) },
+                                                    onInstallAddon = { addon -> personalizationViewModel.installAddon(addon) },
+                                                    onUninstallAddon = { addon -> personalizationViewModel.uninstallAddon(addon) }
+                                                )
+                                            }
+                                        }
                                     }
                                     3 -> {
-                                        ThemePersonalizationScreen(
-                                            availableThemes = availableThemes,
-                                            selectedTheme = selectedTheme,
-                                            operationStatus = themeOpStatus,
-                                            onSelectTheme = { theme -> personalizationViewModel.selectTheme(theme) },
-                                            onApplyTheme = { personalizationViewModel.applyThemeToTv() },
-                                            onPushWallpaper = { bytes -> personalizationViewModel.pushWallpaperToTv(bytes) }
-                                        )
+                                        Column(modifier = Modifier.fillMaxSize()) {
+                                            SingleChoiceSegmentedButtonRow(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(8.dp)
+                                            ) {
+                                                SegmentedButton(
+                                                    selected = toolsSubTab == 0,
+                                                    onClick = { toolsSubTab = 0 },
+                                                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3)
+                                                ) {
+                                                    Text("Diagnostics")
+                                                }
+                                                SegmentedButton(
+                                                    selected = toolsSubTab == 1,
+                                                    onClick = { toolsSubTab = 1 },
+                                                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3)
+                                                ) {
+                                                    Text("Troubleshoot")
+                                                }
+                                                SegmentedButton(
+                                                    selected = toolsSubTab == 2,
+                                                    onClick = { toolsSubTab = 2 },
+                                                    shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3)
+                                                ) {
+                                                    Text("Recovery")
+                                                }
+                                            }
+
+                                            when (toolsSubTab) {
+                                                0 -> {
+                                                    val state = connectionState as ConnectionState.Connected
+                                                    DiagnosticsScreen(
+                                                        privacyReport = privacyReport,
+                                                        benchmarkReport = benchmarkReport,
+                                                        firmwareProfile = firmwareProfile,
+                                                        driftReport = driftReport,
+                                                        networkReport = networkReport,
+                                                        statusMessage = diagStatus,
+                                                        onRunPrivacyAudit = { diagnosticsViewModel.runPrivacyAudit(connectionState) },
+                                                        onRunBenchmark = { diagnosticsViewModel.runBenchmark() },
+                                                        onCaptureFirmware = { diagnosticsViewModel.captureFirmwareProfile() },
+                                                        onInspectNetwork = { diagnosticsViewModel.inspectNetworkSecurity(state.deviceInfo.endpoint) }
+                                                    )
+                                                }
+                                                1 -> {
+                                                    val state = connectionState as ConnectionState.Connected
+                                                    ConnectionDiagnosticsScreen(
+                                                        connectionState = connectionState,
+                                                        discoveredEndpoint = state.deviceInfo.endpoint,
+                                                        onTestCommand = { cmd -> diagnosticsViewModel.executeTestCommand(cmd) },
+                                                        testCommandOutput = testCommandOutput
+                                                    )
+                                                }
+                                                2 -> RecoveryScreen(
+                                                    snapshots = snapshots,
+                                                    operationStatus = operationStatus,
+                                                    onCreateManualBackup = { debloatViewModel.createManualBackup(connectionState) },
+                                                    onRollback = { id -> debloatViewModel.rollback(id) },
+                                                    onExportBackup = { snapshot -> debloatViewModel.exportBackup(snapshot) },
+                                                    onImportBackup = { json -> debloatViewModel.importBackup(json) }
+                                                )
+                                            }
+                                        }
                                     }
                                     4 -> {
-                                        AddonsScreen(
-                                            availableAddons = availableAddons,
-                                            operationStatus = themeOpStatus,
-                                            onRefresh = { personalizationViewModel.refreshAddons(connectionState) },
-                                            onInstallAddon = { addon -> personalizationViewModel.installAddon(addon) },
-                                            onUninstallAddon = { addon -> personalizationViewModel.uninstallAddon(addon) }
-                                        )
-                                    }
-                                    5 -> {
                                         val state = connectionState as ConnectionState.Connected
-                                        DiagnosticsScreen(
-                                            privacyReport = privacyReport,
-                                            benchmarkReport = benchmarkReport,
-                                            firmwareProfile = firmwareProfile,
-                                            driftReport = driftReport,
-                                            networkReport = networkReport,
-                                            statusMessage = diagStatus,
-                                            onRunPrivacyAudit = { diagnosticsViewModel.runPrivacyAudit(connectionState) },
-                                            onRunBenchmark = { diagnosticsViewModel.runBenchmark() },
-                                            onCaptureFirmware = { diagnosticsViewModel.captureFirmwareProfile() },
-                                            onInspectNetwork = { diagnosticsViewModel.inspectNetworkSecurity(state.deviceInfo.endpoint) }
-                                        )
-                                    }
-                                    6 -> {
-                                        RecoveryScreen(
-                                            snapshots = snapshots,
-                                            operationStatus = operationStatus,
-                                            onRollback = { id -> debloatViewModel.rollback(id) },
-                                            onExportBackup = { snapshot -> debloatViewModel.exportBackup(snapshot) },
-                                            onImportBackup = { json -> debloatViewModel.importBackup(json) }
-                                        )
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .padding(16.dp)
+                                        ) {
+                                            Text("TV Cleaner Settings & Endpoint Info", style = MaterialTheme.typography.titleMedium)
+                                            Card(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(top = 8.dp),
+                                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                                            ) {
+                                                Column(modifier = Modifier.padding(16.dp)) {
+                                                    Text("Active Endpoint: ${state.deviceInfo.endpoint}")
+                                                    Text("Device Model: ${state.deviceInfo.manufacturer} ${state.deviceInfo.model}")
+                                                    Text("Android Version: ${state.deviceInfo.firmware}")
+                                                    Text("ADB Protocol: Pure Kotlin Binary Engine / RSA Auth")
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -214,7 +318,8 @@ class MainActivity : ComponentActivity() {
                         ConnectionScreen(
                             connectionState = connectionState,
                             discoveredDevices = discoveredDevices,
-                            onConnect = { endpoint -> connectionViewModel.connectToTv(endpoint) }
+                            onConnect = { endpoint -> connectionViewModel.connectToTv(endpoint) },
+                            onOpenDiagnostics = { showDiagnosticsStandalone = true }
                         )
                     }
                 }

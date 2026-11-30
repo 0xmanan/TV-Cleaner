@@ -17,9 +17,10 @@ import com.example.tvcleaner.core.model.DiscoveredDevice
 fun ConnectionScreen(
     connectionState: ConnectionState,
     discoveredDevices: List<DiscoveredDevice>,
-    onConnect: (String) -> Unit
+    onConnect: (String) -> Unit,
+    onOpenDiagnostics: () -> Unit = {}
 ) {
-    var ipAddress by remember { mutableStateOf("192.168.1.50:5555") }
+    var ipAddress by remember { mutableStateOf("10.84.146.120:5555") }
 
     Scaffold(
         topBar = {
@@ -94,6 +95,13 @@ fun ConnectionScreen(
                     } else {
                         Text("Connect (Read-Only Probe)")
                     }
+                }
+
+                OutlinedButton(
+                    onClick = onOpenDiagnostics,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Connection Diagnostics & Shell Console")
                 }
 
                 if (connectionState is ConnectionState.Error) {

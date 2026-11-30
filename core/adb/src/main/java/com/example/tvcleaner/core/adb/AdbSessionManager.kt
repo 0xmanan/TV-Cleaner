@@ -7,31 +7,84 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 class AdbSessionManager(context: Context) {
 
     private val adbClient = AdbClient(context.applicationContext)
+    private val sessionMutex = Mutex()
 
     private val _connectionState = MutableStateFlow<ConnectionState>(ConnectionState.Disconnected)
     val connectionState: StateFlow<ConnectionState> = _connectionState.asStateFlow()
 
+    private var activeEndpoint: String? = null
+
     fun getTransport(): AdbTransport = adbClient
 
-    suspend fun connect(endpoint: String): Result<DeviceInfo> = withContext(Dispatchers.IO) {
+    suspend fun executeCommand(command: String, isReadOnly: Boolean = true): Result<String> = sessionMutex.withLock {
+        withContext(Dispatchers.IO) {
+            val firstResult = adbClient.shell(command)
+
+            if (firstResult.isFailure && firstResult.exceptionOrNull() is AdbConnectionClosedException) {
+                val endpoint = activeEndpoint
+                if (isReadOnly && endpoint != null) {
+                    _connectionState.value = ConnectionState.Connecting(endpoint)
+                    val reconnectRes = connectInternal(endpoint)
+
+                    if (reconnectRes.isSuccess) {
+                        return@withContext adbClient.shell(command)
+                    }
+                } else {
+                    _connectionState.value = ConnectionState.Error("ADB socket disconnected during write command: ${firstResult.exceptionOrNull()?.localizedMessage}")
+                }
+            }
+
+            firstResult
+        }
+    }
+
+    suspend fun connect(endpoint: String): Result<DeviceInfo> = sessionMutex.withLock {
+        connectInternal(endpoint)
+    }
+
+    private suspend fun connectInternal(endpoint: String): Result<DeviceInfo> = withContext(Dispatchers.IO) {
+        activeEndpoint = endpoint
         _connectionState.value = ConnectionState.Connecting(endpoint)
         val result = adbClient.connect(endpoint)
         result.fold(
             onSuccess = { deviceInfo ->
-                val allOutput = adbClient.shell("pm list packages").getOrDefault("")
-                val systemOutput = adbClient.shell("pm list packages -s").getOrDefault("")
-                val disabledOutput = adbClient.shell("pm list packages -d").getOrDefault("")
+                val allPackagesRes = adbClient.shell("pm list packages")
+                if (allPackagesRes.isFailure) {
+                    val err = "Package query failed: ${allPackagesRes.exceptionOrNull()?.localizedMessage}"
+                    _connectionState.value = ConnectionState.Error(err)
+                    return@withContext Result.failure(IllegalStateException(err))
+                }
+
+                val allRaw = allPackagesRes.getOrThrow()
+                val validationRes = AdbProbeManager.validatePackageListOutput(allRaw)
+                if (validationRes.isFailure) {
+                    val err = validationRes.exceptionOrNull()?.localizedMessage ?: "Invalid package list output"
+                    _connectionState.value = ConnectionState.Error(err)
+                    return@withContext Result.failure(IllegalStateException(err))
+                }
+
+                val systemRaw = adbClient.shell("pm list packages -s").getOrDefault("")
+                val disabledRaw = adbClient.shell("pm list packages -d").getOrDefault("")
 
                 val parsedPackages = AdbProbeManager.parsePackageListOutput(
-                    allOutput = allOutput,
-                    systemOutput = systemOutput,
-                    disabledOutput = disabledOutput
+                    allOutput = allRaw,
+                    systemOutput = systemRaw,
+                    disabledOutput = disabledRaw
                 )
+
+                if (parsedPackages.isEmpty()) {
+                    val err = "Package probe yielded 0 packages. Connection marked invalid."
+                    _connectionState.value = ConnectionState.Error(err)
+                    return@withContext Result.failure(IllegalStateException(err))
+                }
+
                 val connectedState = ConnectionState.Connected(deviceInfo, parsedPackages)
                 _connectionState.value = connectedState
                 Result.success(deviceInfo)
@@ -45,9 +98,12 @@ class AdbSessionManager(context: Context) {
         )
     }
 
-    suspend fun disconnect() = withContext(Dispatchers.IO) {
-        adbClient.disconnect()
-        _connectionState.value = ConnectionState.Disconnected
+    suspend fun disconnect() = sessionMutex.withLock {
+        withContext(Dispatchers.IO) {
+            adbClient.disconnect()
+            activeEndpoint = null
+            _connectionState.value = ConnectionState.Disconnected
+        }
     }
 
     companion object {

@@ -5,6 +5,23 @@ import com.example.tvcleaner.core.model.PackageItem
 
 object AdbProbeManager {
 
+    fun validatePackageListOutput(rawOutput: String): Result<String> {
+        if (rawOutput.isBlank()) {
+            return Result.failure(IllegalStateException("Package query returned empty/blank output"))
+        }
+        if (rawOutput.contains("Error", ignoreCase = true) ||
+            rawOutput.contains("Permission denied", ignoreCase = true) ||
+            rawOutput.contains("Exception", ignoreCase = true)
+        ) {
+            return Result.failure(IllegalStateException("Package query error response from TV: ${rawOutput.trim()}"))
+        }
+        val hasPackagePrefix = rawOutput.lineSequence().any { it.trim().startsWith("package:") }
+        if (!hasPackagePrefix) {
+            return Result.failure(IllegalStateException("Package query response lacks 'package:' prefix lines. Response: ${rawOutput.trim()}"))
+        }
+        return Result.success(rawOutput)
+    }
+
     fun parsePackageListOutput(
         allOutput: String,
         systemOutput: String = "",

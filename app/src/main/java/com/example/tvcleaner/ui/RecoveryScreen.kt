@@ -17,6 +17,7 @@ import java.util.Locale
 fun RecoveryScreen(
     snapshots: List<DeviceSnapshotEntity>,
     operationStatus: String?,
+    onCreateManualBackup: () -> Unit = {},
     onRollback: (String) -> Unit,
     onExportBackup: (DeviceSnapshotEntity) -> String,
     onImportBackup: (String) -> Unit
@@ -35,11 +36,23 @@ fun RecoveryScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Button(
-                onClick = { showImportDialog = true },
-                modifier = Modifier.fillMaxWidth()
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("Import Backup JSON")
+                Button(
+                    onClick = onCreateManualBackup,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Create Snapshot")
+                }
+
+                OutlinedButton(
+                    onClick = { showImportDialog = true },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Import Backup JSON")
+                }
             }
 
             if (operationStatus != null) {

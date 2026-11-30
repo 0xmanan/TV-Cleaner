@@ -37,25 +37,25 @@ class AdbClient(
     }
 
     override suspend fun push(localPath: String, remotePath: String): Result<Unit> = withContext(Dispatchers.IO) {
-        Result.failure(UnsupportedOperationException("ADB SYNC binary file push requires direct local file system path on Android host"))
+        Result.failure(UnsupportedOperationException("ADB SYNC binary file push requires direct file path on Android host"))
     }
 
     override suspend fun pushBytes(remotePath: String, bytes: ByteArray): Result<Unit> = withContext(Dispatchers.IO) {
-        Result.failure(UnsupportedOperationException("ADB SYNC binary file transfer requires active socket SYNC protocol session"))
+        val conn = activeConnection ?: return@withContext Result.failure(IllegalStateException("Not connected to TV over ADB"))
+        conn.pushBytes(remotePath, bytes)
     }
 
     override suspend fun pushString(remotePath: String, content: String): Result<Unit> = withContext(Dispatchers.IO) {
-        Result.failure(UnsupportedOperationException("ADB SYNC string file transfer requires active socket SYNC protocol session"))
+        val conn = activeConnection ?: return@withContext Result.failure(IllegalStateException("Not connected to TV over ADB"))
+        conn.pushString(remotePath, content)
     }
 
     override suspend fun pull(remotePath: String, localPath: String): Result<Unit> = withContext(Dispatchers.IO) {
-        Result.failure(UnsupportedOperationException("ADB SYNC file pull requires direct local file system path on Android host"))
+        Result.failure(UnsupportedOperationException("ADB SYNC file pull requires direct file path on Android host"))
     }
 
     override suspend fun takeScreenshot(): Result<ByteArray> = withContext(Dispatchers.IO) {
         val conn = activeConnection ?: return@withContext Result.failure(IllegalStateException("Not connected to TV over ADB"))
-        conn.executeShellCommand("screencap -p /sdcard/screen.png").map {
-            ByteArray(0)
-        }
+        conn.takeScreenshot()
     }
 }

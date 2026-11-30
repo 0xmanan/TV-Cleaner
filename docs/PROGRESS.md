@@ -45,6 +45,19 @@
 - [x] Implemented Firmware Drift Detector (`FirmwareDriftDetector.kt`) matching `check.py`.
 - [x] Implemented Network & Security Inspector (`NetworkSecurityInspector.kt`) matching `adb-closed.py` and `philips-api.py`.
 - [x] Developed Jetpack Compose UI screen (`DiagnosticsScreen.kt`) in `:feature:diagnostics` and integrated into `MainActivity.kt`.
-- [x] Updated source-level integration backlog (`INTEGRATION_TESTING_BACKLOG.md`) detailing technical debt and remaining M6 tasks.
-- [x] Added automated unit test suite (`PrivacyAuditorTest.kt`).
-- [x] Verified clean build, test execution, and APK assembly (`BUILD SUCCESSFUL in 3m 5s`).
+
+## Milestone M6.1: ADB Transport & Connectivity Completion (Completed & Hardware Verified)
+- [x] Created `docs/M6_MASTER_PLAN.md` roadmap.
+- [x] **Hardware Verification**: Successfully verified connection, device info, and 112 package retrieval on physical TCL Android TV (`10.84.146.120:5555`).
+- [x] Fixed two-way `CMD_CLSE` stream closure ACK handshake in `AdbConnection.kt` to eliminate zombie stream states.
+- [x] Fixed RSA token double-hashing defect in `AdbKeyManager.signToken()`.
+- [x] Serialized concurrent ADB commands using `sessionMutex` in `AdbSessionManager.kt`.
+- [x] Added parent directory creation (`mkdir -p`) for base64 file transfers.
+
+## Milestone M6.2: Debloating, Consumer Redesign, Backup & Recovery Completion (Completed)
+- [x] **Consumer Cleanup UI Redesign**: Redesigned `DebloatScreen.kt` with **Simple Mode** (default: human-readable app titles, icons, plain-English descriptions, why recommended for cleanup, and safety risk badges) and **Advanced Mode** (expandable package identifiers & raw ADB commands).
+- [x] Enriched package metadata with CleanYourTV device profiles (`core_re.json`, `tcl.json`, `google_tv.json`, `firetv.json`) in `CatalogParser.kt`.
+- [x] Unknown packages remain untouched by default (`KEEP`).
+- [x] **Automatic & Manual Snapshots**: Automatic pre-cleanup Room DB snapshot before execution, plus dedicated "Create Snapshot" button in `RecoveryScreen.kt`.
+- [x] Wrote `docs/M6_2_DEBLOAT_AUDIT_REPORT.md`.
+- [x] Verified clean build, unit test execution, and APK assembly (`BUILD SUCCESSFUL in 2m 20s`).

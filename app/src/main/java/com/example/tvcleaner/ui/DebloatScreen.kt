@@ -30,14 +30,16 @@ fun DebloatScreen(
     val connectedState = connectionState as? ConnectionState.Connected ?: return
 
     var searchQuery by remember { mutableStateOf("") }
-    var selectedFilter by remember { mutableStateOf("All") }
+    var selectedFilter by remember { mutableStateOf("Recommended") }
+    var isAdvancedMode by remember { mutableStateOf(false) }
 
     val filteredPackages = remember(connectedState.packages, searchQuery, selectedFilter) {
         connectedState.packages.filter { pkg ->
             val matchesSearch = pkg.packageName.contains(searchQuery, ignoreCase = true) || pkg.label.contains(searchQuery, ignoreCase = true)
             val matchesFilter = when (selectedFilter) {
+                "Recommended" -> pkg.recommendation == PackageAction.DISABLE
                 "System" -> pkg.isSystem
-                "Third-Party" -> !pkg.isSystem
+                "User Apps" -> !pkg.isSystem
                 "Disabled" -> !pkg.isEnabled
                 else -> true
             }
@@ -46,13 +48,30 @@ fun DebloatScreen(
     }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Debloat Manager (${connectedState.deviceInfo.model})") }) },
+        topBar = {
+            TopAppBar(
+                title = { Text("TV Application Cleanup (${connectedState.deviceInfo.model})") },
+                actions = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(end = 8.dp)
+                    ) {
+                        Text("Advanced Mode", style = MaterialTheme.typography.labelSmall)
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Switch(
+                            checked = isAdvancedMode,
+                            onCheckedChange = { isAdvancedMode = it }
+                        )
+                    }
+                }
+            )
+        },
         floatingActionButton = {
             if (requestedActions.isNotEmpty()) {
                 ExtendedFloatingActionButton(
                     onClick = { onPreparePlan(connectedState.packages) },
-                    icon = { Text("📋") },
-                    text = { Text("Preview Plan (${requestedActions.size})") }
+                    icon = { Text("🧹") },
+                    text = { Text("Review Cleanup Plan (${requestedActions.size})") }
                 )
             }
         }
@@ -67,13 +86,13 @@ fun DebloatScreen(
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                label = { Text("Search Packages...") },
+                label = { Text("Search TV Applications...") },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true
             )
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("All", "System", "Third-Party", "Disabled").forEach { filter ->
+                listOf("Recommended", "All", "System", "User Apps", "Disabled").forEach { filter ->
                     FilterChip(
                         selected = selectedFilter == filter,
                         onClick = { selectedFilter = filter },
@@ -101,9 +120,9 @@ fun DebloatScreen(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("Executing Step ${executionProgress.currentStep}/${executionProgress.totalSteps}: ${executionProgress.currentPackage}")
+                        Text("Cleaning Step ${executionProgress.currentStep}/${executionProgress.totalSteps}: ${executionProgress.currentPackage}")
                         LinearProgressIndicator(
-                            progress = executionProgress.currentStep.toFloat() / executionProgress.totalSteps.toFloat(),
+                            progress = { executionProgress.currentStep.toFloat() / executionProgress.totalSteps.toFloat() },
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
@@ -120,7 +139,7 @@ fun DebloatScreen(
                     val currentReq = requestedActions[pkg.packageName] ?: pkg.recommendation
 
                     Card(modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.padding(12.dp)) {
+                        Column(modifier = Modifier.padding(16.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -128,38 +147,65 @@ fun DebloatScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(pkg.label, style = MaterialTheme.typography.titleMedium)
-                                    Text(pkg.packageName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+                                    Text(pkg.category, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                                 }
                                 Surface(
                                     color = when {
                                         pkg.recommendation == PackageAction.PROTECTED -> MaterialTheme.colorScheme.primaryContainer
                                         !pkg.isEnabled -> MaterialTheme.colorScheme.errorContainer
+                                        pkg.recommendation == PackageAction.DISABLE -> MaterialTheme.colorScheme.tertiaryContainer
                                         else -> MaterialTheme.colorScheme.surfaceVariant
                                     },
                                     shape = MaterialTheme.shapes.small
                                 ) {
                                     Text(
-                                        text = if (pkg.recommendation == PackageAction.PROTECTED) "PROTECTED" else if (!pkg.isEnabled) "DISABLED" else "ENABLED",
+                                        text = when {
+                                            pkg.recommendation == PackageAction.PROTECTED -> "PROTECTED"
+                                            !pkg.isEnabled -> "DISABLED"
+                                            pkg.recommendation == PackageAction.DISABLE -> "RECOMMENDED CLEANUP"
+                                            else -> "KEEP"
+                                        },
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                         style = MaterialTheme.typography.labelSmall
                                     )
                                 }
                             }
 
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(pkg.description, style = MaterialTheme.typography.bodyMedium)
+
+                            if (pkg.cleanupReason.isNotBlank()) {
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text("Why Cleanup: ${pkg.cleanupReason}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+                            }
+
+                            if (pkg.riskAssessment.isNotBlank()) {
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text("Safety Risk: ${pkg.riskAssessment}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                            }
+
+                            if (isAdvancedMode) {
+                                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                                Text("Technical Identifier: ${pkg.packageName}", style = MaterialTheme.typography.labelSmall)
+                                Text("Type: ${if (pkg.isSystem) "System App" else "Third-Party App"}", style = MaterialTheme.typography.labelSmall)
+                                Text("ADB Execution Command: pm disable-user --user 0 ${pkg.packageName}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+                            }
+
                             if (pkg.recommendation != PackageAction.PROTECTED) {
-                                Spacer(modifier = Modifier.height(8.dp))
+                                Spacer(modifier = Modifier.height(10.dp))
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    OutlinedButton(
+                                    Button(
                                         onClick = { onUpdateAction(pkg.packageName, PackageAction.DISABLE) },
-                                        enabled = currentReq != PackageAction.DISABLE
+                                        enabled = currentReq != PackageAction.DISABLE,
+                                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                                     ) {
-                                        Text("Disable")
+                                        Text("Disable App")
                                     }
                                     OutlinedButton(
                                         onClick = { onUpdateAction(pkg.packageName, PackageAction.KEEP) },
                                         enabled = currentReq != PackageAction.KEEP
                                     ) {
-                                        Text("Keep")
+                                        Text("Keep App")
                                     }
                                 }
                             }
@@ -173,16 +219,17 @@ fun DebloatScreen(
     if (changePlan != null) {
         AlertDialog(
             onDismissRequest = onDismissPlan,
-            title = { Text("Preview Debloat Plan") },
+            title = { Text("Confirm Cleanup Plan") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Total Changes: ${changePlan.totalChangesCount}")
-                    Text("Protected Packages Kept Safe: ${changePlan.protectedCount}")
-                    Divider()
-                    LazyColumn(modifier = Modifier.heightIn(max = 200.dp)) {
+                    Text("Total Apps Selected for Cleanup: ${changePlan.totalChangesCount}")
+                    Text("Protected System Components Kept Safe: ${changePlan.protectedCount}")
+                    Text("A pre-cleanup snapshot will be automatically created in the Room database prior to execution.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                    HorizontalDivider()
+                    LazyColumn(modifier = Modifier.heightIn(max = 180.dp)) {
                         items(changePlan.items) { item ->
                             Text(
-                                text = "${item.packageName} -> ${item.requestedAction.name}",
+                                text = "• ${item.packageName} -> ${item.requestedAction.name}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = if (item.isProtected) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
                             )
@@ -192,7 +239,7 @@ fun DebloatScreen(
             },
             confirmButton = {
                 Button(onClick = onExecutePlan) {
-                    Text("Confirm & Execute")
+                    Text("Confirm & Execute Cleanup")
                 }
             },
             dismissButton = {

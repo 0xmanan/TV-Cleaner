@@ -84,6 +84,30 @@ class DebloatViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun createManualBackup(connectionState: ConnectionState) {
+        val connected = connectionState as? ConnectionState.Connected ?: run {
+            _operationStatus.value = "Error: Cannot create manual backup when disconnected"
+            return
+        }
+
+        viewModelScope.launch {
+            val snapshotId = "manual-snapshot-${System.currentTimeMillis()}"
+            val packagesJson = connected.packages.joinToString(";") { "${it.packageName}:${if (it.isEnabled) "enabled" else "disabled"}" }
+
+            val snapshot = DeviceSnapshotEntity(
+                snapshotId = snapshotId,
+                timestamp = System.currentTimeMillis(),
+                deviceId = connected.deviceInfo.endpoint,
+                packageCount = connected.packages.size,
+                packagesJson = packagesJson,
+                homeActivity = "com.google.android.tvlauncher/.MainActivity"
+            )
+
+            snapshotDao.insertSnapshot(snapshot)
+            _operationStatus.value = "Manual pre-cleanup snapshot created successfully! (${connected.packages.size} packages backed up)"
+        }
+    }
+
     fun rollback(snapshotId: String) {
         viewModelScope.launch {
             _operationStatus.value = "Rolling back snapshot $snapshotId..."

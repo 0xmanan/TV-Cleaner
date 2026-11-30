@@ -19,7 +19,10 @@ data class PackageItem(
     val isSystem: Boolean,
     val isEnabled: Boolean,
     val category: String,
-    val recommendation: PackageAction
+    val recommendation: PackageAction,
+    val description: String = "",
+    val cleanupReason: String = "",
+    val riskAssessment: String = ""
 )
 
 @Serializable

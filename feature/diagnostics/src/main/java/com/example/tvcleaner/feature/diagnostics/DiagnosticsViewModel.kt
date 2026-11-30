@@ -32,6 +32,22 @@ class DiagnosticsViewModel(application: Application) : AndroidViewModel(applicat
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
 
+    private val _lastExecutedCommand = MutableStateFlow<String?>(null)
+    val lastExecutedCommand: StateFlow<String?> = _lastExecutedCommand.asStateFlow()
+
+    private val _testCommandOutput = MutableStateFlow<String?>(null)
+    val testCommandOutput: StateFlow<String?> = _testCommandOutput.asStateFlow()
+
+    val READ_ONLY_ALLOWLIST = listOf(
+        "getprop",
+        "pm list packages",
+        "uptime",
+        "dumpsys battery",
+        "netstat",
+        "cat /proc/meminfo",
+        "screencap"
+    )
+
     fun runPrivacyAudit(connectionState: ConnectionState) {
         val connected = connectionState as? ConnectionState.Connected ?: return
         viewModelScope.launch {
@@ -70,6 +86,33 @@ class DiagnosticsViewModel(application: Application) : AndroidViewModel(applicat
             val report = NetworkSecurityInspector.inspectNetwork(tvHost, sessionManager.getTransport())
             _networkReport.value = report
             _statusMessage.value = "Network inspection complete!"
+        }
+    }
+
+    fun executeTestCommand(commandInput: String) {
+        viewModelScope.launch {
+            val trimmed = commandInput.trim()
+            _lastExecutedCommand.value = trimmed
+            _testCommandOutput.value = "Executing '$trimmed' on TV..."
+
+            val isAllowed = READ_ONLY_ALLOWLIST.any { prefix -> trimmed.startsWith(prefix) }
+            if (!isAllowed) {
+                _testCommandOutput.value = "[STATUS: BLOCKED]\nCommand '$trimmed' is blocked by read-only diagnostic safety policy.\nAllowed prefixes: ${READ_ONLY_ALLOWLIST.joinToString(", ")}"
+                return@launch
+            }
+
+            val startTime = System.currentTimeMillis()
+            val result = sessionManager.executeCommand(trimmed)
+            val durationMs = System.currentTimeMillis() - startTime
+
+            result.fold(
+                onSuccess = { stdout ->
+                    _testCommandOutput.value = "[Executed Command: '$trimmed']\n[Duration: ${durationMs}ms, Status: SUCCESS (0)]\n\n$stdout"
+                },
+                onFailure = { error ->
+                    _testCommandOutput.value = "[Executed Command: '$trimmed']\n[Duration: ${durationMs}ms, Status: FAILED]\nError: ${error.localizedMessage}"
+                }
+            )
         }
     }
 }
