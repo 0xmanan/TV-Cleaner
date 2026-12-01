@@ -55,7 +55,7 @@ class LauncherManagementViewModel(application: Application) : AndroidViewModel(a
                 try {
                     val assetFileName = descriptor.bundledAssetFileName
                     if (assetFileName == null) {
-                        _operationStatus.value = "Launcher '${descriptor.name}' is proprietary or unbundled. Official link: ${descriptor.officialSource}"
+                        _operationStatus.value = "Launcher '${descriptor.name}' is unbundled. Official source link: ${descriptor.officialSource}"
                         return@withContext
                     }
 
@@ -174,6 +174,47 @@ class LauncherManagementViewModel(application: Application) : AndroidViewModel(a
                     _operationStatus.value = "Set default Home failed: ${error.localizedMessage}"
                 }
             )
+        }
+    }
+
+    fun enableHomeKeyInterceptor(targetPackageName: String = "com.gathin.tvhome", serviceComponent: String = "com.gathin.tvhome/.HomeKeyService") {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                try {
+                    _operationStatus.value = "Configuring Home Key Interceptor on TV over ADB..."
+
+                    // 1. Allow SYSTEM_ALERT_WINDOW for launcher
+                    sessionManager.executeCommand("appops set $targetPackageName SYSTEM_ALERT_WINDOW allow", isReadOnly = false)
+
+                    // 2. Read existing accessibility services
+                    val currentServicesRes = sessionManager.executeCommand("settings get secure enabled_accessibility_services")
+                    val currentServices = currentServicesRes.getOrDefault("").trim()
+
+                    val newServices = if (currentServices.isBlank() || currentServices == "null") {
+                        serviceComponent
+                    } else if (!currentServices.contains(serviceComponent)) {
+                        "$currentServices:$serviceComponent"
+                    } else {
+                        currentServices
+                    }
+
+                    // 3. Put enabled accessibility services
+                    sessionManager.executeCommand("settings put secure enabled_accessibility_services $newServices", isReadOnly = false)
+                    sessionManager.executeCommand("settings put secure accessibility_enabled 1", isReadOnly = false)
+
+                    // 4. Verify accessibility state
+                    val verifyRes = sessionManager.executeCommand("settings get secure enabled_accessibility_services")
+                    val activeServices = verifyRes.getOrDefault("")
+
+                    if (activeServices.contains(serviceComponent)) {
+                        _operationStatus.value = "SUCCESS: Home Key Interceptor ($serviceComponent) ENABLED on TV! Remote Home button will route to custom launcher."
+                    } else {
+                        _operationStatus.value = "WARNING: Unable to auto-enable Accessibility Service via ADB. Please enable $serviceComponent on TV under Settings > Accessibility."
+                    }
+                } catch (e: Exception) {
+                    _operationStatus.value = "Enable Home Key Interceptor error: ${e.localizedMessage}"
+                }
+            }
         }
     }
 

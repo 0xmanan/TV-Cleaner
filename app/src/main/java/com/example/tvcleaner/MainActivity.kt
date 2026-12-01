@@ -223,6 +223,7 @@ class MainActivity : ComponentActivity() {
                                                     onInstallApkUri = { uri -> launcherViewModel.installLauncherFromPickerUri(uri) },
                                                     onLaunchOnTv = { act -> launcherViewModel.launchOnTv(act) },
                                                     onSetDefaultHome = { act -> launcherViewModel.setAsDefaultHome(act) },
+                                                    onEnableHomeKeyInterceptor = { pkg, srv -> launcherViewModel.enableHomeKeyInterceptor(pkg, srv) },
                                                     onOpenTvSettings = { act -> launcherViewModel.openTvSettingsScreen(act) },
                                                     onRestoreStockLauncher = { pkg, act -> launcherViewModel.restoreStockLauncher(pkg, act) }
                                                 )

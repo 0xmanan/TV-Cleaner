@@ -30,5 +30,3 @@ project(":upstream-launcher").projectDir = file(".reference/cleanyourtv/launcher
 
 include(":addon-bluetooth-toggle")
 project(":addon-bluetooth-toggle").projectDir = file(".reference/cleanyourtv/addons/bluetooth-toggle/app")
-
-include(":upstream-freemytv")

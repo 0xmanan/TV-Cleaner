@@ -26,6 +26,7 @@ fun LauncherManagementScreen(
     onInstallApkUri: (Uri) -> Unit,
     onLaunchOnTv: (String) -> Unit,
     onSetDefaultHome: (String) -> Unit,
+    onEnableHomeKeyInterceptor: (String, String) -> Unit,
     onOpenTvSettings: (String) -> Unit,
     onRestoreStockLauncher: (String, String) -> Unit
 ) {
@@ -79,7 +80,7 @@ fun LauncherManagementScreen(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
                     ) {
                         Column(modifier = Modifier.padding(12.dp)) {
-                            Text("TV Hardware Restriction: ${vendorRestriction.name}", style = MaterialTheme.typography.labelSmall)
+                            Text("TV Hardware Profile: ${vendorRestriction.name}", style = MaterialTheme.typography.labelSmall)
                             Text(
                                 "Your TV firmware restricts direct default HOME overrides. Use the Guided TV Settings buttons below to authorize your launcher on TV.",
                                 style = MaterialTheme.typography.bodySmall
@@ -133,24 +134,24 @@ fun LauncherManagementScreen(
             item {
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Guided TV Settings Navigation", style = MaterialTheme.typography.titleSmall)
-                        Text("Launch settings directly on your television screen over ADB:", style = MaterialTheme.typography.bodySmall)
+                        Text("Guided TV Settings Navigation & Key Interceptor", style = MaterialTheme.typography.titleSmall)
+                        Text("Launch settings directly on your TV or enable Home button redirection:", style = MaterialTheme.typography.bodySmall)
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
+                            Button(
+                                onClick = { onEnableHomeKeyInterceptor("com.gathin.tvhome", "com.gathin.tvhome/.HomeKeyService") },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Enable Home Key Fix")
+                            }
                             OutlinedButton(
                                 onClick = { onOpenTvSettings("android.settings.HOME_SETTINGS") },
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Text("Home Settings")
-                            }
-                            OutlinedButton(
-                                onClick = { onOpenTvSettings("android.settings.ACCESSIBILITY_SETTINGS") },
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text("Accessibility Settings")
+                                Text("TV Home Settings")
                             }
                         }
                     }
