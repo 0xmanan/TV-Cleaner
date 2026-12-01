@@ -57,6 +57,8 @@ import com.example.tvcleaner.ui.DebloatViewModel
 import com.example.tvcleaner.ui.HomeScreen
 import com.example.tvcleaner.ui.RecoveryScreen
 
+import com.example.tvcleaner.ui.theme.TvCleanerTheme
+
 @OptIn(ExperimentalMaterial3Api::class)
 class MainActivity : ComponentActivity() {
     private val connectionViewModel: ConnectionViewModel by viewModels()
@@ -69,7 +71,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme {
+            TvCleanerTheme {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background

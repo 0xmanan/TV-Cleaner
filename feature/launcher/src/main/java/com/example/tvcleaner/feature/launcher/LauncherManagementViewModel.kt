@@ -102,8 +102,9 @@ class LauncherManagementViewModel(application: Application) : AndroidViewModel(a
         viewModelScope.launch {
             val result = handoverEngine.setDefaultHomeActivity(customLauncherActivity, sessionManager.getTransport())
             result.fold(
-                onSuccess = {
-                    _operationStatus.value = "Set default Home activity request sent!"
+                onSuccess = { msg ->
+                    _operationStatus.value = msg
+                    refreshLaunchers(sessionManager.connectionState.value)
                 },
                 onFailure = { error ->
                     _operationStatus.value = "Set default Home failed: ${error.localizedMessage}"
@@ -113,17 +114,7 @@ class LauncherManagementViewModel(application: Application) : AndroidViewModel(a
     }
 
     fun safelyDisableStockLauncher(stockLauncherPkg: String) {
-        viewModelScope.launch {
-            val result = handoverEngine.safelyDisableStockLauncher(stockLauncherPkg, "com.gathin.tvhome", sessionManager.getTransport())
-            result.fold(
-                onSuccess = {
-                    _operationStatus.value = "Stock launcher $stockLauncherPkg disabled safely!"
-                },
-                onFailure = { error ->
-                    _operationStatus.value = "Disable stock launcher failed: ${error.localizedMessage}"
-                }
-            )
-        }
+        _operationStatus.value = "HOME GUARD SAFETY: Stock launcher disabling is restricted to prevent TV bricking/bootlooping."
     }
 
     fun restoreStockLauncher(stockLauncherPkg: String, stockLauncherActivity: String) {
@@ -132,6 +123,7 @@ class LauncherManagementViewModel(application: Application) : AndroidViewModel(a
             result.fold(
                 onSuccess = {
                     _operationStatus.value = "Stock launcher $stockLauncherPkg restored successfully!"
+                    refreshLaunchers(sessionManager.connectionState.value)
                 },
                 onFailure = { error ->
                     _operationStatus.value = "Restore stock launcher failed: ${error.localizedMessage}"
