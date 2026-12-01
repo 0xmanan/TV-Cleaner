@@ -20,7 +20,11 @@ fun ConnectionScreen(
     onConnect: (String) -> Unit,
     onOpenDiagnostics: () -> Unit = {}
 ) {
-    var ipAddress by remember { mutableStateOf("10.84.146.120:5555") }
+    var ipAddress by remember {
+        mutableStateOf(
+            if (discoveredDevices.isNotEmpty()) "${discoveredDevices.first().host}:${discoveredDevices.first().port}" else ""
+        )
+    }
 
     Scaffold(
         topBar = {
@@ -77,7 +81,8 @@ fun ConnectionScreen(
                 OutlinedTextField(
                     value = ipAddress,
                     onValueChange = { ipAddress = it },
-                    label = { Text("TV IP Address & Port") },
+                    label = { Text("TV IP Address & Port (e.g. 192.168.1.50:5555)") },
+                    placeholder = { Text("192.168.1.x:5555") },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true
                 )
@@ -85,7 +90,7 @@ fun ConnectionScreen(
                 Button(
                     onClick = { onConnect(ipAddress) },
                     modifier = Modifier.fillMaxWidth(),
-                    enabled = connectionState !is ConnectionState.Connecting
+                    enabled = ipAddress.isNotBlank() && connectionState !is ConnectionState.Connecting
                 ) {
                     if (connectionState is ConnectionState.Connecting) {
                         CircularProgressIndicator(
@@ -93,7 +98,7 @@ fun ConnectionScreen(
                             color = MaterialTheme.colorScheme.onPrimary
                         )
                     } else {
-                        Text("Connect (Read-Only Probe)")
+                        Text("Connect to Television")
                     }
                 }
 

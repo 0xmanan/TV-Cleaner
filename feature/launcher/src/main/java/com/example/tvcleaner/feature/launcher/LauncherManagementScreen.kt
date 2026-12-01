@@ -1,6 +1,12 @@
 package com.example.tvcleaner.feature.launcher
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -16,19 +22,27 @@ fun LauncherManagementScreen(
     handoverProgress: HandoverProgress?,
     operationStatus: String?,
     onRefresh: () -> Unit,
-    onInstallCustomLauncher: () -> Unit,
-    onSetDefaultHome: () -> Unit,
-    onDisableStockLauncher: (String) -> Unit,
+    onInstallLauncher: (LauncherDescriptor) -> Unit,
+    onInstallApkUri: (Uri) -> Unit,
+    onLaunchOnTv: (String) -> Unit,
+    onSetDefaultHome: (String) -> Unit,
+    onOpenTvSettings: (String) -> Unit,
     onRestoreStockLauncher: (String, String) -> Unit
 ) {
     var showAdvancedRecovery by remember { mutableStateOf(false) }
-    val isTvHomeInstalled = installedLaunchers.any { it.packageName == "com.gathin.tvhome" }
-    val isTvHomeDefault = activeHome.contains("com.gathin.tvhome")
+
+    val apkPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            onInstallApkUri(uri)
+        }
+    }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("TV Home Launcher Setup Wizard") },
+                title = { Text("Universal Launcher Manager") },
                 actions = {
                     TextButton(onClick = onRefresh) {
                         Text("Refresh Status")
@@ -37,148 +51,223 @@ fun LauncherManagementScreen(
             )
         }
     ) { padding ->
-        Column(
+        LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Active Home Status Card
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(
-                    containerColor = if (isTvHomeDefault) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
-                )
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text("Current Active HOME Owner", style = MaterialTheme.typography.labelSmall)
-                    Text(activeHome, style = MaterialTheme.typography.titleMedium)
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = if (isTvHomeDefault) "✓ TV Home is active as default HOME launcher" else "Default launcher is currently stock / system home",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (isTvHomeDefault) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
-                    )
+            // Active Home Status
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text("Current Active HOME Owner", style = MaterialTheme.typography.labelSmall)
+                        Text(activeHome, style = MaterialTheme.typography.titleMedium)
+                    }
                 }
             }
 
+            // Vendor Restriction Alert
             if (vendorRestriction != VendorRestriction.NONE) {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
-                ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
-                        Text("Hardware Profile: ${vendorRestriction.name}", style = MaterialTheme.typography.labelSmall)
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp)) {
+                            Text("TV Hardware Restriction: ${vendorRestriction.name}", style = MaterialTheme.typography.labelSmall)
+                            Text(
+                                "Your TV firmware restricts direct default HOME overrides. Use the Guided TV Settings buttons below to authorize your launcher on TV.",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Status or Progress
+            if (operationStatus != null) {
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                    ) {
                         Text(
-                            "This TV model employs stock launcher retention. Follow the guided steps below to configure TV Home safely without disabling system services.",
+                            text = operationStatus,
+                            modifier = Modifier.padding(12.dp),
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
                 }
             }
 
-            if (handoverProgress != null) {
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text("Progress: ${handoverProgress.message}")
-                        LinearProgressIndicator(
-                            progress = { handoverProgress.step.toFloat() / handoverProgress.totalSteps.toFloat() },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                }
-            }
-
-            if (operationStatus != null) {
+            // Custom Local APK Picker Option
+            item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
                 ) {
-                    Text(
-                        text = operationStatus,
-                        modifier = Modifier.padding(12.dp),
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-            }
-
-            Text("Setup Steps", style = MaterialTheme.typography.titleMedium)
-
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    // Step 1: Installation
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier.fillMaxWidth()
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("1. Install TV Home Launcher", style = MaterialTheme.typography.titleSmall)
-                            Text(if (isTvHomeInstalled) "Installed on TV" else "Bundled v3.6 APK in app assets", style = MaterialTheme.typography.bodySmall)
+                            Text("Sideload Custom APK File", style = MaterialTheme.typography.titleSmall)
+                            Text("Pick any launcher APK from phone storage to install over ADB", style = MaterialTheme.typography.bodySmall)
                         }
-                        Button(
-                            onClick = onInstallCustomLauncher
-                        ) {
-                            Text(if (isTvHomeInstalled) "Reinstall" else "Install")
-                        }
-                    }
-
-                    HorizontalDivider()
-
-                    // Step 2: Set Default Home
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("2. Configure Default HOME", style = MaterialTheme.typography.titleSmall)
-                            Text("Sends 'cmd package set-home-activity com.gathin.tvhome/.MainActivity'", style = MaterialTheme.typography.bodySmall)
-                        }
-                        Button(
-                            onClick = onSetDefaultHome,
-                            enabled = isTvHomeInstalled
-                        ) {
-                            Text("Set Default")
+                        Button(onClick = { apkPickerLauncher.launch("application/vnd.android.package-archive") }) {
+                            Text("Pick APK")
                         }
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.weight(1f))
-
-            // Emergency Recovery Option
-            OutlinedButton(
-                onClick = { showAdvancedRecovery = !showAdvancedRecovery },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(if (showAdvancedRecovery) "Hide Recovery Options" else "Show Advanced Recovery Options")
-            }
-
-            if (showAdvancedRecovery) {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
-                ) {
+            // Guided TV Settings Section
+            item {
+                Card(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Emergency Launcher Recovery", style = MaterialTheme.typography.titleSmall)
-                        Text("If stock launcher was previously disabled or inaccessible, restore it here:", style = MaterialTheme.typography.bodySmall)
+                        Text("Guided TV Settings Navigation", style = MaterialTheme.typography.titleSmall)
+                        Text("Launch settings directly on your television screen over ADB:", style = MaterialTheme.typography.bodySmall)
 
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(
-                                onClick = { onRestoreStockLauncher("com.google.android.apps.tv.launcherx", "com.google.android.apps.tv.launcherx/com.google.android.apps.tv.launcherx.home.HomeActivity") },
-                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = { onOpenTvSettings("android.settings.HOME_SETTINGS") },
+                                modifier = Modifier.weight(1f)
                             ) {
-                                Text("Restore Google TV")
+                                Text("Home Settings")
                             }
                             OutlinedButton(
-                                onClick = { onRestoreStockLauncher("com.google.android.tv.launcher", "com.google.android.tv.launcher/.MainActivity") }
+                                onClick = { onOpenTvSettings("android.settings.ACCESSIBILITY_SETTINGS") },
+                                modifier = Modifier.weight(1f)
                             ) {
-                                Text("Restore Android TV")
+                                Text("Accessibility Settings")
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Marketplace Gallery Title
+            item {
+                Text("Launcher Marketplace Gallery", style = MaterialTheme.typography.titleMedium)
+            }
+
+            // Marketplace Items
+            items(LauncherMarketplaceRepository.SUPPORTED_LAUNCHERS) { descriptor ->
+                val installedApp = installedLaunchers.find { it.packageName == descriptor.packageName }
+                val isInstalled = installedApp != null
+                val isActiveHome = activeHome.contains(descriptor.packageName)
+
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(descriptor.name, style = MaterialTheme.typography.titleMedium)
+                                Text("v${descriptor.version} • ${descriptor.packageName}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+                            }
+                            if (isActiveHome) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    shape = MaterialTheme.shapes.small
+                                ) {
+                                    Text("ACTIVE HOME", modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall)
+                                }
+                            } else if (isInstalled) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.surfaceVariant,
+                                    shape = MaterialTheme.shapes.small
+                                ) {
+                                    Text("INSTALLED", modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
+
+                        Text(descriptor.description, style = MaterialTheme.typography.bodyMedium)
+
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(descriptor.capabilities) { cap ->
+                                SuggestionChip(onClick = {}, label = { Text(cap, style = MaterialTheme.typography.labelSmall) })
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (descriptor.bundledAssetFileName != null) {
+                                Button(
+                                    onClick = { onInstallLauncher(descriptor) },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(if (isInstalled) "Reinstall" else "Install")
+                                }
+                            }
+
+                            if (isInstalled) {
+                                OutlinedButton(
+                                    onClick = { onLaunchOnTv(descriptor.homeActivity) },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("Open on TV")
+                                }
+                                Button(
+                                    onClick = { onSetDefaultHome(descriptor.homeActivity) },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("Set Default")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Advanced Recovery Section
+            item {
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = { showAdvancedRecovery = !showAdvancedRecovery },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (showAdvancedRecovery) "Hide Emergency Recovery" else "Emergency Recovery Options")
+                }
+
+                if (showAdvancedRecovery) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Emergency Launcher Recovery", style = MaterialTheme.typography.titleSmall)
+                            Text("Restore stock TV launcher in case of issues:", style = MaterialTheme.typography.bodySmall)
+
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(
+                                    onClick = { onRestoreStockLauncher("com.google.android.apps.tv.launcherx", "com.google.android.apps.tv.launcherx/com.google.android.apps.tv.launcherx.home.HomeActivity") },
+                                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                                ) {
+                                    Text("Restore Google TV")
+                                }
+                                OutlinedButton(
+                                    onClick = { onRestoreStockLauncher("com.google.android.tv.launcher", "com.google.android.tv.launcher/.MainActivity") }
+                                ) {
+                                    Text("Restore Android TV")
+                                }
                             }
                         }
                     }

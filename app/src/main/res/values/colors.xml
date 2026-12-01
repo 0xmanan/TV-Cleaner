@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="purple_500">#6200EE</color>
-    <color name="purple_700">#3700B3</color>
-    <color name="teal_200">#03DAC5</color>
+    <color name="graphite_dark">#14171A</color>
+    <color name="mint_primary">#00A86B</color>
+    <color name="mint_container">#0C3827</color>
 </resources>

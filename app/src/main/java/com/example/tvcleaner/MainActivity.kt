@@ -219,9 +219,11 @@ class MainActivity : ComponentActivity() {
                                                     handoverProgress = handoverProgress,
                                                     operationStatus = launcherOpStatus,
                                                     onRefresh = { launcherViewModel.refreshLaunchers(currentState) },
-                                                    onInstallCustomLauncher = { launcherViewModel.installCustomLauncher() },
-                                                    onSetDefaultHome = { launcherViewModel.setAsDefaultHome() },
-                                                    onDisableStockLauncher = { pkg -> launcherViewModel.safelyDisableStockLauncher(pkg) },
+                                                    onInstallLauncher = { desc -> launcherViewModel.installLauncher(desc) },
+                                                    onInstallApkUri = { uri -> launcherViewModel.installLauncherFromPickerUri(uri) },
+                                                    onLaunchOnTv = { act -> launcherViewModel.launchOnTv(act) },
+                                                    onSetDefaultHome = { act -> launcherViewModel.setAsDefaultHome(act) },
+                                                    onOpenTvSettings = { act -> launcherViewModel.openTvSettingsScreen(act) },
                                                     onRestoreStockLauncher = { pkg, act -> launcherViewModel.restoreStockLauncher(pkg, act) }
                                                 )
                                                 1 -> ThemePersonalizationScreen(

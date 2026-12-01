@@ -1,6 +1,7 @@
 package com.example.tvcleaner.feature.launcher
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.tvcleaner.core.adb.AdbSessionManager
@@ -11,6 +12,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
 
 class LauncherManagementViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -46,45 +49,49 @@ class LauncherManagementViewModel(application: Application) : AndroidViewModel(a
         }
     }
 
-    fun installCustomLauncher() {
+    fun installLauncher(descriptor: LauncherDescriptor) {
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
                 try {
-                    _operationStatus.value = "Extracting TV Home launcher APK..."
+                    val assetFileName = descriptor.bundledAssetFileName
+                    if (assetFileName == null) {
+                        _operationStatus.value = "Launcher '${descriptor.name}' is proprietary or unbundled. Official link: ${descriptor.officialSource}"
+                        return@withContext
+                    }
+
+                    _operationStatus.value = "Extracting '${descriptor.name}' launcher APK..."
                     val context = getApplication<Application>()
-                    val extractRes = AssetUtils.extractAssetToCache(context, "tvhome.apk")
+                    val extractRes = AssetUtils.extractAssetToCache(context, assetFileName)
                     if (extractRes.isFailure) {
-                        _operationStatus.value = "Failed to extract tvhome.apk asset: ${extractRes.exceptionOrNull()?.localizedMessage}"
+                        _operationStatus.value = "Failed to extract $assetFileName asset: ${extractRes.exceptionOrNull()?.localizedMessage}"
                         return@withContext
                     }
 
                     val apkFile = extractRes.getOrThrow()
-                    val stagedPath = "/data/local/tmp/tvhome.apk"
+                    val stagedPath = "/data/local/tmp/$assetFileName"
 
-                    _operationStatus.value = "Pushing TV Home launcher (${apkFile.length()} bytes)..."
+                    _operationStatus.value = "Pushing '${descriptor.name}' launcher (${apkFile.length()} bytes)..."
                     val pushRes = apkFile.inputStream().use { stream ->
                         sessionManager.pushFile(stream, apkFile.length(), stagedPath)
                     }
 
                     if (pushRes.isFailure) {
                         apkFile.delete()
-                        _operationStatus.value = "Failed to transfer tvhome.apk to TV: ${pushRes.exceptionOrNull()?.localizedMessage}"
+                        _operationStatus.value = "Failed to transfer $assetFileName to TV: ${pushRes.exceptionOrNull()?.localizedMessage}"
                         return@withContext
                     }
 
-                    _operationStatus.value = "Installing TV Home launcher on TV..."
+                    _operationStatus.value = "Installing '${descriptor.name}' on TV..."
                     val result = handoverEngine.stageAndInstallLauncher(stagedPath, sessionManager.getTransport())
 
-                    // Cleanup staged APKs
                     sessionManager.executeCommand("rm -f $stagedPath", isReadOnly = false)
                     apkFile.delete()
 
                     result.fold(
                         onSuccess = {
-                            _operationStatus.value = "Custom launcher (TV Home) installed successfully! Opening..."
-                            // Launch TV Home
-                            val launchRes = sessionManager.executeCommand("am start -n com.gathin.tvhome/.MainActivity", isReadOnly = false)
-                            _operationStatus.value = "TV Home started: ${launchRes.getOrDefault("Done")}"
+                            _operationStatus.value = "SUCCESS: Launcher '${descriptor.name}' installed successfully! Launching..."
+                            sessionManager.executeCommand("am start -n ${descriptor.homeActivity}", isReadOnly = false)
+                            sessionManager.refreshLivePackageInventory()
                             refreshLaunchers(sessionManager.connectionState.value)
                         },
                         onFailure = { error ->
@@ -98,9 +105,66 @@ class LauncherManagementViewModel(application: Application) : AndroidViewModel(a
         }
     }
 
-    fun setAsDefaultHome(customLauncherActivity: String = "com.gathin.tvhome/.MainActivity") {
+    fun installLauncherFromPickerUri(uri: Uri) {
         viewModelScope.launch {
-            val result = handoverEngine.setDefaultHomeActivity(customLauncherActivity, sessionManager.getTransport())
+            withContext(Dispatchers.IO) {
+                try {
+                    _operationStatus.value = "Reading selected APK file from phone storage..."
+                    val context = getApplication<Application>()
+                    val cacheFile = File(context.cacheDir, "custom_picker_launcher.apk")
+
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        FileOutputStream(cacheFile).use { output ->
+                            input.copyTo(output)
+                        }
+                    }
+
+                    val stagedPath = "/data/local/tmp/custom_picker_launcher.apk"
+                    _operationStatus.value = "Transferring user-selected APK (${cacheFile.length()} bytes) to TV..."
+
+                    val pushRes = cacheFile.inputStream().use { stream ->
+                        sessionManager.pushFile(stream, cacheFile.length(), stagedPath)
+                    }
+
+                    if (pushRes.isFailure) {
+                        cacheFile.delete()
+                        _operationStatus.value = "Failed to transfer APK to TV: ${pushRes.exceptionOrNull()?.localizedMessage}"
+                        return@withContext
+                    }
+
+                    _operationStatus.value = "Installing APK on TV..."
+                    val result = handoverEngine.stageAndInstallLauncher(stagedPath, sessionManager.getTransport())
+
+                    sessionManager.executeCommand("rm -f $stagedPath", isReadOnly = false)
+                    cacheFile.delete()
+
+                    result.fold(
+                        onSuccess = {
+                            _operationStatus.value = "SUCCESS: Custom APK installed successfully on TV!"
+                            sessionManager.refreshLivePackageInventory()
+                            refreshLaunchers(sessionManager.connectionState.value)
+                        },
+                        onFailure = { error ->
+                            _operationStatus.value = "APK install failed: ${error.localizedMessage}"
+                        }
+                    )
+                } catch (e: Exception) {
+                    _operationStatus.value = "Document picker installation error: ${e.localizedMessage}"
+                }
+            }
+        }
+    }
+
+    fun launchOnTv(homeActivity: String) {
+        viewModelScope.launch {
+            val res = sessionManager.executeCommand("am start -n $homeActivity", isReadOnly = false)
+            _operationStatus.value = "Launch on TV output: ${res.getOrDefault("Sent")}"
+        }
+    }
+
+    fun setAsDefaultHome(targetActivity: String = "com.gathin.tvhome/.MainActivity") {
+        viewModelScope.launch {
+            val result = handoverEngine.setDefaultHomeActivity(targetActivity, sessionManager.getTransport())
             result.fold(
                 onSuccess = { msg ->
                     _operationStatus.value = msg
@@ -113,8 +177,11 @@ class LauncherManagementViewModel(application: Application) : AndroidViewModel(a
         }
     }
 
-    fun safelyDisableStockLauncher(stockLauncherPkg: String) {
-        _operationStatus.value = "HOME GUARD SAFETY: Stock launcher disabling is restricted to prevent TV bricking/bootlooping."
+    fun openTvSettingsScreen(intentAction: String) {
+        viewModelScope.launch {
+            val res = sessionManager.executeCommand("am start -a $intentAction", isReadOnly = false)
+            _operationStatus.value = "Opened settings on TV: $intentAction (${res.getOrDefault("Done")})"
+        }
     }
 
     fun restoreStockLauncher(stockLauncherPkg: String, stockLauncherActivity: String) {
