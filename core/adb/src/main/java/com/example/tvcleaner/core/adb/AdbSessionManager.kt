@@ -3,6 +3,7 @@ package com.example.tvcleaner.core.adb
 import android.content.Context
 import com.example.tvcleaner.core.model.ConnectionState
 import com.example.tvcleaner.core.model.DeviceInfo
+import com.example.tvcleaner.core.model.PackageItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -110,6 +111,34 @@ class AdbSessionManager(context: Context) {
                 Result.failure(error)
             }
         )
+    }
+
+    suspend fun refreshLivePackageInventory(): Result<List<PackageItem>> = sessionMutex.withLock {
+        withContext(Dispatchers.IO) {
+            val currentState = _connectionState.value
+            if (currentState !is ConnectionState.Connected) {
+                return@withContext Result.failure(IllegalStateException("Not connected to TV"))
+            }
+
+            val allPackagesRes = adbClient.shell("pm list packages")
+            if (allPackagesRes.isFailure) {
+                return@withContext Result.failure(allPackagesRes.exceptionOrNull() ?: Exception("Package query failed"))
+            }
+
+            val allRaw = allPackagesRes.getOrThrow()
+            val systemRaw = adbClient.shell("pm list packages -s").getOrDefault("")
+            val disabledRaw = adbClient.shell("pm list packages -d").getOrDefault("")
+
+            val parsedPackages = AdbProbeManager.parsePackageListOutput(
+                allOutput = allRaw,
+                systemOutput = systemRaw,
+                disabledOutput = disabledRaw
+            )
+
+            val updatedState = currentState.copy(packages = parsedPackages)
+            _connectionState.value = updatedState
+            Result.success(parsedPackages)
+        }
     }
 
     suspend fun disconnect() = sessionMutex.withLock {

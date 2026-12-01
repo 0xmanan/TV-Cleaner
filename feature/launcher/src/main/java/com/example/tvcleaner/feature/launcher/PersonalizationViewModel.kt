@@ -70,11 +70,21 @@ class PersonalizationViewModel(application: Application) : AndroidViewModel(appl
     }
 
     fun refreshAddons(connectionState: ConnectionState) {
-        val state = connectionState as? ConnectionState.Connected ?: return
-        val installedPkgs = state.packages.map { it.packageName }.toSet()
+        viewModelScope.launch {
+            val liveInventoryRes = sessionManager.refreshLivePackageInventory()
+            val pkgs = liveInventoryRes.getOrDefault(
+                (connectionState as? ConnectionState.Connected)?.packages ?: emptyList()
+            )
+            val installedPkgs = pkgs.map { it.packageName }.toSet()
 
-        _availableAddons.value = AddonRepository.UPSTREAM_ADDONS.map { addon ->
-            addon.copy(isInstalled = installedPkgs.contains(addon.packageName))
+            _availableAddons.value = AddonRepository.UPSTREAM_ADDONS.map { addon ->
+                val installed = if (addon.name == "clock-dream") {
+                    installedPkgs.contains("com.gathin.tvhome")
+                } else {
+                    installedPkgs.contains(addon.packageName)
+                }
+                addon.copy(isInstalled = installed)
+            }
         }
     }
 
@@ -264,6 +274,16 @@ class PersonalizationViewModel(application: Application) : AndroidViewModel(appl
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
                 try {
+                    if (!addon.isAvailable) {
+                        _operationStatus.value = "Add-on '${addon.title}' is not bundled. Build or acquire its APK first."
+                        return@withContext
+                    }
+
+                    if (addon.name == "clock-dream") {
+                        _operationStatus.value = "Clock Screensaver is built into TV Home! Ensure TV Home launcher is installed under Style > Launcher."
+                        return@withContext
+                    }
+
                     val context = getApplication<Application>()
                     val assetFileName = when (addon.packageName) {
                         "io.github.justinnewman.bluetoothtoggle" -> "bluetooth-toggle.apk"
@@ -318,16 +338,35 @@ class PersonalizationViewModel(application: Application) : AndroidViewModel(appl
 
     fun uninstallAddon(addon: AddonItem) {
         viewModelScope.launch {
-            val result = sessionManager.executeCommand("pm uninstall ${addon.packageName}", isReadOnly = false)
-            result.fold(
-                onSuccess = { output ->
-                    _operationStatus.value = "Add-on ${addon.title} uninstall result: ${output.trim()}"
-                    refreshAddons(sessionManager.connectionState.value)
-                },
-                onFailure = { error ->
-                    _operationStatus.value = "Failed to uninstall ${addon.title}: ${error.localizedMessage}"
+            withContext(Dispatchers.IO) {
+                try {
+                    // Check if package actually exists on TV first
+                    val pkgCheck = sessionManager.executeCommand("pm list packages ${addon.packageName}")
+                    if (pkgCheck.isFailure || !pkgCheck.getOrDefault("").contains(addon.packageName)) {
+                        _operationStatus.value = "Add-on '${addon.title}' (${addon.packageName}) is not currently installed on TV."
+                        refreshAddons(sessionManager.connectionState.value)
+                        return@withContext
+                    }
+
+                    var result = sessionManager.executeCommand("pm uninstall ${addon.packageName}", isReadOnly = false)
+                    if (result.isFailure || result.getOrDefault("").contains("DELETE_FAILED")) {
+                        // Fallback attempt with --user 0
+                        result = sessionManager.executeCommand("pm uninstall --user 0 ${addon.packageName}", isReadOnly = false)
+                    }
+
+                    result.fold(
+                        onSuccess = { output ->
+                            _operationStatus.value = "Add-on '${addon.title}' uninstall output: ${output.trim()}"
+                            refreshAddons(sessionManager.connectionState.value)
+                        },
+                        onFailure = { error ->
+                            _operationStatus.value = "Failed to uninstall ${addon.title}: ${error.localizedMessage}"
+                        }
+                    )
+                } catch (e: Exception) {
+                    _operationStatus.value = "Uninstall exception: ${e.localizedMessage}"
                 }
-            )
+            }
         }
     }
 }
