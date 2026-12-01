@@ -217,7 +217,7 @@ class MainActivity : ComponentActivity() {
                                                     handoverProgress = handoverProgress,
                                                     operationStatus = launcherOpStatus,
                                                     onRefresh = { launcherViewModel.refreshLaunchers(currentState) },
-                                                    onInstallCustomLauncher = { path -> launcherViewModel.installCustomLauncher(path) },
+                                                    onInstallCustomLauncher = { launcherViewModel.installCustomLauncher() },
                                                     onSetDefaultHome = { launcherViewModel.setAsDefaultHome() },
                                                     onDisableStockLauncher = { pkg -> launcherViewModel.safelyDisableStockLauncher(pkg) },
                                                     onRestoreStockLauncher = { pkg, act -> launcherViewModel.restoreStockLauncher(pkg, act) }

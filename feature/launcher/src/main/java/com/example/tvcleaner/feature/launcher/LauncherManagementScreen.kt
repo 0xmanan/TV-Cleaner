@@ -17,7 +17,7 @@ fun LauncherManagementScreen(
     handoverProgress: HandoverProgress?,
     operationStatus: String?,
     onRefresh: () -> Unit,
-    onInstallCustomLauncher: (String) -> Unit,
+    onInstallCustomLauncher: () -> Unit,
     onSetDefaultHome: () -> Unit,
     onDisableStockLauncher: (String) -> Unit,
     onRestoreStockLauncher: (String, String) -> Unit
@@ -135,7 +135,7 @@ fun LauncherManagementScreen(
             }
 
             Button(
-                onClick = { onInstallCustomLauncher("/data/local/tmp/tvhome.apk") },
+                onClick = onInstallCustomLauncher,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("Install Custom Launcher (TV Home)")

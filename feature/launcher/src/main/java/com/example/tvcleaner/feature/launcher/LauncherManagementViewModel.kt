@@ -5,10 +5,12 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.tvcleaner.core.adb.AdbSessionManager
 import com.example.tvcleaner.core.model.ConnectionState
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class LauncherManagementViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -44,17 +46,43 @@ class LauncherManagementViewModel(application: Application) : AndroidViewModel(a
         }
     }
 
-    fun installCustomLauncher(stagedApkPath: String) {
+    fun installCustomLauncher() {
         viewModelScope.launch {
-            val result = handoverEngine.stageAndInstallLauncher(stagedApkPath, sessionManager.getTransport())
-            result.fold(
-                onSuccess = {
-                    _operationStatus.value = "Custom launcher installed successfully!"
-                },
-                onFailure = { error ->
-                    _operationStatus.value = "Install launcher failed: ${error.localizedMessage}"
+            withContext(Dispatchers.IO) {
+                try {
+                    _operationStatus.value = "Staging TV Home launcher APK from phone assets..."
+                    val context = getApplication<Application>()
+                    val assetStream = context.assets.open("tvhome.apk")
+                    val assetSize = context.assets.openFd("tvhome.apk").length
+
+                    val stagedPath = "/data/local/tmp/tvhome.apk"
+                    val pushRes = sessionManager.pushFile(assetStream, assetSize, stagedPath)
+
+                    if (pushRes.isFailure) {
+                        _operationStatus.value = "Failed to transfer tvhome.apk to TV: ${pushRes.exceptionOrNull()?.localizedMessage}"
+                        return@withContext
+                    }
+
+                    _operationStatus.value = "Installing TV Home launcher on TV..."
+                    val result = handoverEngine.stageAndInstallLauncher(stagedPath, sessionManager.getTransport())
+
+                    // Cleanup staged APK
+                    sessionManager.executeCommand("rm -f $stagedPath", isReadOnly = false)
+
+                    result.fold(
+                        onSuccess = {
+                            _operationStatus.value = "Custom launcher (TV Home) installed successfully! Launching..."
+                            // Launch TV Home
+                            sessionManager.executeCommand("am start -n com.gathin.tvhome/.MainActivity", isReadOnly = false)
+                        },
+                        onFailure = { error ->
+                            _operationStatus.value = "Install launcher failed: ${error.localizedMessage}"
+                        }
+                    )
+                } catch (e: Exception) {
+                    _operationStatus.value = "Launcher deployment exception: ${e.localizedMessage}"
                 }
-            )
+            }
         }
     }
 
