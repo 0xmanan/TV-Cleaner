@@ -2,6 +2,7 @@ package com.example.tvcleaner.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -91,8 +92,11 @@ fun DebloatScreen(
                 singleLine = true
             )
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Recommended", "All", "System", "User Apps", "Disabled").forEach { filter ->
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(listOf("Recommended", "All", "System", "User Apps", "Disabled")) { filter ->
                     FilterChip(
                         selected = selectedFilter == filter,
                         onClick = { selectedFilter = filter },
@@ -136,7 +140,8 @@ fun DebloatScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(filteredPackages) { pkg ->
-                    val currentReq = requestedActions[pkg.packageName] ?: pkg.recommendation
+                    // DEFAULT SELECTION IS ALWAYS KEEP, INDEPENDENT OF RECOMMENDATIONS
+                    val currentReq = requestedActions[pkg.packageName] ?: PackageAction.KEEP
 
                     Card(modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(16.dp)) {

@@ -50,15 +50,24 @@ class LauncherManagementViewModel(application: Application) : AndroidViewModel(a
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
                 try {
-                    _operationStatus.value = "Staging TV Home launcher APK from phone assets..."
+                    _operationStatus.value = "Extracting TV Home launcher APK..."
                     val context = getApplication<Application>()
-                    val assetStream = context.assets.open("tvhome.apk")
-                    val assetSize = context.assets.openFd("tvhome.apk").length
+                    val extractRes = AssetUtils.extractAssetToCache(context, "tvhome.apk")
+                    if (extractRes.isFailure) {
+                        _operationStatus.value = "Failed to extract tvhome.apk asset: ${extractRes.exceptionOrNull()?.localizedMessage}"
+                        return@withContext
+                    }
 
+                    val apkFile = extractRes.getOrThrow()
                     val stagedPath = "/data/local/tmp/tvhome.apk"
-                    val pushRes = sessionManager.pushFile(assetStream, assetSize, stagedPath)
+
+                    _operationStatus.value = "Pushing TV Home launcher (${apkFile.length()} bytes)..."
+                    val pushRes = apkFile.inputStream().use { stream ->
+                        sessionManager.pushFile(stream, apkFile.length(), stagedPath)
+                    }
 
                     if (pushRes.isFailure) {
+                        apkFile.delete()
                         _operationStatus.value = "Failed to transfer tvhome.apk to TV: ${pushRes.exceptionOrNull()?.localizedMessage}"
                         return@withContext
                     }
@@ -66,14 +75,17 @@ class LauncherManagementViewModel(application: Application) : AndroidViewModel(a
                     _operationStatus.value = "Installing TV Home launcher on TV..."
                     val result = handoverEngine.stageAndInstallLauncher(stagedPath, sessionManager.getTransport())
 
-                    // Cleanup staged APK
+                    // Cleanup staged APKs
                     sessionManager.executeCommand("rm -f $stagedPath", isReadOnly = false)
+                    apkFile.delete()
 
                     result.fold(
                         onSuccess = {
-                            _operationStatus.value = "Custom launcher (TV Home) installed successfully! Launching..."
+                            _operationStatus.value = "Custom launcher (TV Home) installed successfully! Opening..."
                             // Launch TV Home
-                            sessionManager.executeCommand("am start -n com.gathin.tvhome/.MainActivity", isReadOnly = false)
+                            val launchRes = sessionManager.executeCommand("am start -n com.gathin.tvhome/.MainActivity", isReadOnly = false)
+                            _operationStatus.value = "TV Home started: ${launchRes.getOrDefault("Done")}"
+                            refreshLaunchers(sessionManager.connectionState.value)
                         },
                         onFailure = { error ->
                             _operationStatus.value = "Install launcher failed: ${error.localizedMessage}"

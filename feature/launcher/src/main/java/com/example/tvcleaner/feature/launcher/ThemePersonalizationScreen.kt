@@ -13,7 +13,7 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun ThemePersonalizationScreen(
     availableThemes: List<ThemeItem>,
-    selectedTheme: ThemeItem,
+    selectedTheme: ThemeItem?,
     operationStatus: String?,
     onSelectTheme: (ThemeItem) -> Unit,
     onApplyTheme: () -> Unit,
@@ -34,11 +34,15 @@ fun ThemePersonalizationScreen(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    Text("Active Theme: ${selectedTheme.title}", style = MaterialTheme.typography.titleMedium)
-                    Text(selectedTheme.description, style = MaterialTheme.typography.bodySmall)
+                    Text("Selected Theme: ${selectedTheme?.title ?: "None"}", style = MaterialTheme.typography.titleMedium)
+                    Text(selectedTheme?.description ?: "Select a theme from the gallery below", style = MaterialTheme.typography.bodySmall)
                     Spacer(modifier = Modifier.height(8.dp))
-                    Button(onClick = onApplyTheme, modifier = Modifier.fillMaxWidth()) {
-                        Text("Apply Theme Config to TV")
+                    Button(
+                        onClick = onApplyTheme,
+                        enabled = selectedTheme != null,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Apply Selected Theme to TV")
                     }
                 }
             }
@@ -65,7 +69,7 @@ fun ThemePersonalizationScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(availableThemes) { theme ->
-                    val isSelected = theme.name == selectedTheme.name
+                    val isSelected = theme.name == selectedTheme?.name
 
                     Card(modifier = Modifier.fillMaxWidth()) {
                         Row(

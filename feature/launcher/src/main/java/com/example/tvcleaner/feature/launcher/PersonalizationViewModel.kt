@@ -11,24 +11,59 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.InputStream
+import java.io.File
 import java.util.UUID
 
 class PersonalizationViewModel(application: Application) : AndroidViewModel(application) {
 
     private val sessionManager = AdbSessionManager.getInstance(application)
 
-    private val _availableThemes = MutableStateFlow(ThemeRepository.UPSTREAM_THEMES)
+    private val _availableThemes = MutableStateFlow<List<ThemeItem>>(emptyList())
     val availableThemes: StateFlow<List<ThemeItem>> = _availableThemes.asStateFlow()
 
-    private val _selectedTheme = MutableStateFlow(ThemeRepository.UPSTREAM_THEMES.first())
-    val selectedTheme: StateFlow<ThemeItem> = _selectedTheme.asStateFlow()
+    private val _selectedTheme = MutableStateFlow<ThemeItem?>(null)
+    val selectedTheme: StateFlow<ThemeItem?> = _selectedTheme.asStateFlow()
+
+    private val _appliedThemeName = MutableStateFlow<String?>(null)
+    val appliedThemeName: StateFlow<String?> = _appliedThemeName.asStateFlow()
 
     private val _availableAddons = MutableStateFlow(AddonRepository.UPSTREAM_ADDONS)
     val availableAddons: StateFlow<List<AddonItem>> = _availableAddons.asStateFlow()
 
     private val _operationStatus = MutableStateFlow<String?>(null)
     val operationStatus: StateFlow<String?> = _operationStatus.asStateFlow()
+
+    init {
+        loadThemesFromAssets()
+    }
+
+    private fun loadThemesFromAssets() {
+        val context = getApplication<Application>()
+        try {
+            val themeDirs = context.assets.list("themes")?.filter { !it.contains(".") } ?: emptyList()
+            val themeItems = themeDirs.map { dirName ->
+                val title = dirName.split("-", "_").joinToString(" ") { word -> word.replaceFirstChar { it.uppercase() } }
+                val hasWallpapers = context.assets.list("themes/$dirName/wallpapers")?.isNotEmpty() == true
+                val desc = if (hasWallpapers) "Includes multi-wallpaper collection rotation" else "Custom color scheme & background overlay"
+                ThemeItem(
+                    name = dirName,
+                    title = title,
+                    description = desc,
+                    config = ThemeConfig(background_color = "#000000", wallpaper = true)
+                )
+            }
+            if (themeItems.isNotEmpty()) {
+                _availableThemes.value = themeItems
+                _selectedTheme.value = themeItems.first()
+            } else {
+                _availableThemes.value = ThemeRepository.UPSTREAM_THEMES
+                _selectedTheme.value = ThemeRepository.UPSTREAM_THEMES.first()
+            }
+        } catch (e: Exception) {
+            _availableThemes.value = ThemeRepository.UPSTREAM_THEMES
+            _selectedTheme.value = ThemeRepository.UPSTREAM_THEMES.first()
+        }
+    }
 
     fun selectTheme(theme: ThemeItem) {
         _selectedTheme.value = theme
@@ -46,91 +81,147 @@ class PersonalizationViewModel(application: Application) : AndroidViewModel(appl
     fun applyThemeToTv() {
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
-                try {
-                    val themeName = _selectedTheme.value.name
-                    _operationStatus.value = "Staging theme '$themeName' from phone assets..."
+                val theme = _selectedTheme.value ?: return@withContext
+                val themeName = theme.name
 
+                try {
+                    _operationStatus.value = "Checking PREREQUISITE: Verifying TV Home launcher installation..."
+                    val pkgCheck = sessionManager.executeCommand("pm list packages com.gathin.tvhome")
+                    if (pkgCheck.isFailure || !pkgCheck.getOrDefault("").contains("com.gathin.tvhome")) {
+                        _operationStatus.value = "ERROR: TV Home launcher (com.gathin.tvhome) is NOT installed on TV! Install TV Home under Style > Launcher first."
+                        return@withContext
+                    }
+
+                    _operationStatus.value = "Extracting theme '$themeName' assets from phone..."
                     val context = getApplication<Application>()
                     val assets = context.assets
 
-                    val themeAssetPath = "themes/$themeName"
-                    val configAssetPath = "$themeAssetPath/config.json"
-
-                    val configStream = try {
-                        assets.open(configAssetPath)
-                    } catch (e: Exception) {
-                        null
-                    }
-
-                    if (configStream == null) {
-                        _operationStatus.value = "Error: Theme $themeName config.json not found in assets"
+                    // Extract config.json
+                    val configAssetPath = "themes/$themeName/config.json"
+                    val configExtract = AssetUtils.extractAssetToCache(context, configAssetPath)
+                    if (configExtract.isFailure) {
+                        _operationStatus.value = "ERROR: Failed to extract config.json for theme '$themeName'"
                         return@withContext
                     }
+                    val configFile = configExtract.getOrThrow()
 
-                    val configBytes = configStream.readBytes()
+                    // Stage config.json to TV
                     val configStagedPath = "/data/local/tmp/cyt-theme-config.json"
-                    val configPush = sessionManager.pushFile(configBytes.inputStream(), configBytes.size.toLong(), configStagedPath)
+                    _operationStatus.value = "Transferring theme configuration (${configFile.length()} bytes)..."
+                    val configPush = configFile.inputStream().use { stream ->
+                        sessionManager.pushFile(stream, configFile.length(), configStagedPath)
+                    }
+                    configFile.delete()
 
                     if (configPush.isFailure) {
-                        _operationStatus.value = "Failed to push theme config to TV: ${configPush.exceptionOrNull()?.localizedMessage}"
+                        _operationStatus.value = "ERROR: Failed to push config.json to TV: ${configPush.exceptionOrNull()?.localizedMessage}"
                         return@withContext
                     }
 
-                    _operationStatus.value = "Applying theme config to TV Home via ThemeProvider..."
-
+                    _operationStatus.value = "Applying theme configuration to TV Home..."
                     val pkg = "com.gathin.tvhome"
                     val uri = "content://$pkg.theme"
                     val targetDir = "/sdcard/Android/data/$pkg/files"
 
-                    // Try content write via launcher ThemeProvider first
+                    // Try content write via launcher ThemeProvider
                     val providerConfigCmd = "content write --uri $uri/config.json < $configStagedPath"
                     val providerRes = sessionManager.executeCommand(providerConfigCmd, isReadOnly = false)
 
                     if (providerRes.isFailure || providerRes.getOrDefault("").contains("Unsupported operation") || providerRes.getOrDefault("").contains("Error while accessing provider")) {
-                        // Fallback to direct directory copy
-                        _operationStatus.value = "ThemeProvider write unverified, attempting file fallback..."
+                        // Fallback
                         sessionManager.executeCommand("mkdir -p $targetDir", isReadOnly = false)
-                        sessionManager.executeCommand("cp $configStagedPath $targetDir/config.json", isReadOnly = false)
+                        val cpRes = sessionManager.executeCommand("cp $configStagedPath $targetDir/config.json", isReadOnly = false)
+                        if (cpRes.isFailure) {
+                            sessionManager.executeCommand("rm -f $configStagedPath", isReadOnly = false)
+                            _operationStatus.value = "ERROR: Failed to copy config.json to $targetDir: ${cpRes.exceptionOrNull()?.localizedMessage}"
+                            return@withContext
+                        }
                     }
 
-                    // Check for wallpaper.jpg in theme asset directory
-                    val wallpaperAssetPath = "$themeAssetPath/wallpaper.jpg"
-                    var hasWallpaper = false
-                    try {
-                        val wpStream = assets.open(wallpaperAssetPath)
-                        val wpBytes = wpStream.readBytes()
+                    // Check for single wallpaper.jpg
+                    val wpAssetPath = "themes/$themeName/wallpaper.jpg"
+                    val wpExtract = AssetUtils.extractAssetToCache(context, wpAssetPath)
+                    if (wpExtract.isSuccess) {
+                        val wpFile = wpExtract.getOrThrow()
                         val wpStagedPath = "/data/local/tmp/cyt-theme-wallpaper.jpg"
 
-                        _operationStatus.value = "Pushing theme wallpaper..."
-                        sessionManager.pushFile(wpBytes.inputStream(), wpBytes.size.toLong(), wpStagedPath)
-
-                        val providerWpCmd = "content write --uri $uri/wallpaper.jpg < $wpStagedPath"
-                        val wpRes = sessionManager.executeCommand(providerWpCmd, isReadOnly = false)
-
-                        if (wpRes.isFailure || wpRes.getOrDefault("").contains("Unsupported operation")) {
-                            sessionManager.executeCommand("cp $wpStagedPath $targetDir/wallpaper.jpg", isReadOnly = false)
+                        _operationStatus.value = "Transferring theme wallpaper (${wpFile.length()} bytes)..."
+                        val wpPush = wpFile.inputStream().use { stream ->
+                            sessionManager.pushFile(stream, wpFile.length(), wpStagedPath)
                         }
+                        wpFile.delete()
 
-                        sessionManager.executeCommand("rm -f $wpStagedPath", isReadOnly = false)
-                        hasWallpaper = true
-                    } catch (_: Exception) {
-                        // Theme does not have a static wallpaper.jpg
+                        if (wpPush.isSuccess) {
+                            val providerWpCmd = "content write --uri $uri/wallpaper.jpg < $wpStagedPath"
+                            val wpRes = sessionManager.executeCommand(providerWpCmd, isReadOnly = false)
+
+                            if (wpRes.isFailure || wpRes.getOrDefault("").contains("Unsupported operation")) {
+                                sessionManager.executeCommand("cp $wpStagedPath $targetDir/wallpaper.jpg", isReadOnly = false)
+                            }
+                            sessionManager.executeCommand("rm -f $wpStagedPath", isReadOnly = false)
+                        }
                     }
 
-                    // Write theme_revision to signal TV Home
-                    val rev = UUID.randomUUID().toString().take(8)
-                    sessionManager.executeCommand("echo $rev > /data/local/tmp/cyt-theme-revision", isReadOnly = false)
-                    sessionManager.executeCommand("content write --uri $uri/theme_revision < /data/local/tmp/cyt-theme-revision", isReadOnly = false)
+                    // Check for wallpapers/ collection directory
+                    val wallpaperFiles = try {
+                        assets.list("themes/$themeName/wallpapers") ?: emptyArray()
+                    } catch (e: Exception) {
+                        emptyArray<String>()
+                    }
 
-                    // Clean up staging files
-                    sessionManager.executeCommand("rm -f $configStagedPath /data/local/tmp/cyt-theme-revision", isReadOnly = false)
+                    if (wallpaperFiles.isNotEmpty()) {
+                        _operationStatus.value = "Clearing previous wallpapers collection on TV..."
+                        sessionManager.executeCommand("content delete --uri $uri/wallpapers", isReadOnly = false)
+                        sessionManager.executeCommand("rm -f $targetDir/wallpapers/*", isReadOnly = false)
+                        sessionManager.executeCommand("mkdir -p $targetDir/wallpapers", isReadOnly = false)
+
+                        for ((idx, wpName) in wallpaperFiles.withIndex()) {
+                            _operationStatus.value = "Transferring collection wallpaper ${idx + 1}/${wallpaperFiles.size}: $wpName..."
+                            val wpColExtract = AssetUtils.extractAssetToCache(context, "themes/$themeName/wallpapers/$wpName")
+                            if (wpColExtract.isSuccess) {
+                                val colFile = wpColExtract.getOrThrow()
+                                val stagedColPath = "/data/local/tmp/cyt-theme-$wpName"
+
+                                val colPush = colFile.inputStream().use { stream ->
+                                    sessionManager.pushFile(stream, colFile.length(), stagedColPath)
+                                }
+                                colFile.delete()
+
+                                if (colPush.isSuccess) {
+                                    val colProviderCmd = "content write --uri $uri/wallpapers/$wpName < $stagedColPath"
+                                    val colRes = sessionManager.executeCommand(colProviderCmd, isReadOnly = false)
+
+                                    if (colRes.isFailure || colRes.getOrDefault("").contains("Unsupported operation")) {
+                                        sessionManager.executeCommand("cp $stagedColPath $targetDir/wallpapers/$wpName", isReadOnly = false)
+                                    }
+                                    sessionManager.executeCommand("rm -f $stagedColPath", isReadOnly = false)
+                                }
+                            }
+                        }
+                    }
+
+                    // Touch theme_revision to signal launcher update
+                    val rev = UUID.randomUUID().toString().take(8)
+                    val revFile = File(context.cacheDir, "theme_revision")
+                    revFile.writeText(rev)
+                    val revStagedPath = "/data/local/tmp/cyt-theme-revision"
+                    revFile.inputStream().use { sessionManager.pushFile(it, revFile.length(), revStagedPath) }
+                    revFile.delete()
+
+                    sessionManager.executeCommand("content write --uri $uri/theme_revision < $revStagedPath", isReadOnly = false)
+                    sessionManager.executeCommand("rm -f $configStagedPath $revStagedPath", isReadOnly = false)
 
                     _operationStatus.value = "Reloading TV Home launcher to apply theme..."
-                    // Reload TV Home
                     sessionManager.executeCommand("am force-stop $pkg", isReadOnly = false)
-                    sessionManager.executeCommand("am start -n $pkg/.MainActivity", isReadOnly = false)
+                    val startRes = sessionManager.executeCommand("am start -n $pkg/.MainActivity", isReadOnly = false)
 
-                    _operationStatus.value = "Theme '$themeName' applied successfully to TV Home!"
+                    if (startRes.isFailure) {
+                        _operationStatus.value = "ERROR: Failed to restart TV Home launcher: ${startRes.exceptionOrNull()?.localizedMessage}"
+                        return@withContext
+                    }
+
+                    _appliedThemeName.value = themeName
+                    _operationStatus.value = "SUCCESS: Theme '$themeName' applied visibly to TV Home!"
                 } catch (e: Exception) {
                     _operationStatus.value = "Apply theme exception: ${e.localizedMessage}"
                 }
@@ -179,24 +270,22 @@ class PersonalizationViewModel(application: Application) : AndroidViewModel(appl
                         else -> "${addon.name}.apk"
                     }
 
-                    val assetStream = try {
-                        context.assets.open(assetFileName)
-                    } catch (e: Exception) {
-                        null
-                    }
-
-                    if (assetStream == null) {
-                        _operationStatus.value = "Add-on APK '$assetFileName' not found in assets."
+                    val extractRes = AssetUtils.extractAssetToCache(context, assetFileName)
+                    if (extractRes.isFailure) {
+                        _operationStatus.value = "ERROR: Add-on APK '$assetFileName' not found in assets."
                         return@withContext
                     }
 
-                    val assetSize = context.assets.openFd(assetFileName).length
+                    val apkFile = extractRes.getOrThrow()
                     val stagedPath = "/data/local/tmp/$assetFileName"
 
-                    _operationStatus.value = "Transferring add-on '${addon.title}' to TV..."
-                    val pushRes = sessionManager.pushFile(assetStream, assetSize, stagedPath)
+                    _operationStatus.value = "Transferring add-on '${addon.title}' (${apkFile.length()} bytes)..."
+                    val pushRes = apkFile.inputStream().use { stream ->
+                        sessionManager.pushFile(stream, apkFile.length(), stagedPath)
+                    }
 
                     if (pushRes.isFailure) {
+                        apkFile.delete()
                         _operationStatus.value = "Failed to push $assetFileName to TV: ${pushRes.exceptionOrNull()?.localizedMessage}"
                         return@withContext
                     }
@@ -205,11 +294,13 @@ class PersonalizationViewModel(application: Application) : AndroidViewModel(appl
                     val installResult = sessionManager.executeCommand("pm install -r $stagedPath", isReadOnly = false)
 
                     sessionManager.executeCommand("rm -f $stagedPath", isReadOnly = false)
+                    apkFile.delete()
 
                     installResult.fold(
                         onSuccess = { output ->
                             if (output.contains("Success", ignoreCase = true)) {
-                                _operationStatus.value = "Add-on '${addon.title}' installed successfully!"
+                                _operationStatus.value = "SUCCESS: Add-on '${addon.title}' installed successfully!"
+                                refreshAddons(sessionManager.connectionState.value)
                             } else {
                                 _operationStatus.value = "Add-on installation result: $output"
                             }
@@ -231,6 +322,7 @@ class PersonalizationViewModel(application: Application) : AndroidViewModel(appl
             result.fold(
                 onSuccess = { output ->
                     _operationStatus.value = "Add-on ${addon.title} uninstall result: ${output.trim()}"
+                    refreshAddons(sessionManager.connectionState.value)
                 },
                 onFailure = { error ->
                     _operationStatus.value = "Failed to uninstall ${addon.title}: ${error.localizedMessage}"

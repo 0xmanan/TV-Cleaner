@@ -21,6 +21,10 @@ android {
         }
     }
 
+    androidResources {
+        noCompress += listOf("apk", "json")
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false

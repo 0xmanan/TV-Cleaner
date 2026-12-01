@@ -4,12 +4,22 @@ object AddonRepository {
 
     val UPSTREAM_ADDONS = listOf(
         AddonItem(
+            name = "bluetooth-toggle",
+            packageName = "io.github.justinnewman.bluetoothtoggle",
+            title = "Bluetooth Toggle Tile",
+            description = "Quick toggle switch card for Bluetooth power status on TV Home",
+            version = "1.0.0",
+            category = "Hardware & Peripherals",
+            isInstalled = false
+        ),
+        AddonItem(
             name = "ad-blocking",
             packageName = "io.github.maxhayim.adblocking",
-            title = "Ad Blocking Tile",
-            description = "Local on-device VPN ad blocking filter card for TV Home",
+            title = "Ad Blocking Control Tile",
+            description = "Configures network-wide DNS ad blocking via Pi-hole or AdGuard Home on your local network",
             version = "1.0.0",
-            category = "Privacy & Security"
+            category = "Privacy & Security",
+            isInstalled = false
         ),
         AddonItem(
             name = "airplay-status",
@@ -17,7 +27,8 @@ object AddonRepository {
             title = "AirPlay Status Tile",
             description = "AirPlay receiver status and connection tile for TV Home",
             version = "1.0.0",
-            category = "Connectivity"
+            category = "Connectivity",
+            isInstalled = false
         ),
         AddonItem(
             name = "bluetooth-connect",
@@ -25,15 +36,8 @@ object AddonRepository {
             title = "Bluetooth Connect Tile",
             description = "One-click Bluetooth device connection shortcut card",
             version = "1.0.0",
-            category = "Hardware & Peripherals"
-        ),
-        AddonItem(
-            name = "bluetooth-toggle",
-            packageName = "com.gathin.bttoggle",
-            title = "Bluetooth Toggle Tile",
-            description = "Quick toggle switch card for Bluetooth power status",
-            version = "1.0.0",
-            category = "Hardware & Peripherals"
+            category = "Hardware & Peripherals",
+            isInstalled = false
         ),
         AddonItem(
             name = "clock-dream",
@@ -41,7 +45,8 @@ object AddonRepository {
             title = "Clock Screensaver",
             description = "Ambient OLED/LCD clock screensaver dream service",
             version = "1.0.0",
-            category = "Personalization"
+            category = "Personalization",
+            isInstalled = false
         )
     )
 }
