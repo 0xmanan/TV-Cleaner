@@ -7,5 +7,6 @@ data class AddonItem(
     val description: String,
     val version: String,
     val category: String,
-    val isInstalled: Boolean = false
+    val isInstalled: Boolean = false,
+    val isAvailable: Boolean = true
 )

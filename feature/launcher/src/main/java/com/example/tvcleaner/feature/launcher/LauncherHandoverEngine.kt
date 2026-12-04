@@ -20,17 +20,14 @@ class LauncherHandoverEngine {
 
     suspend fun stageAndInstallLauncher(stagedApkPath: String, adbTransport: AdbTransport): Result<Unit> = withContext(Dispatchers.IO) {
         try {
-            _progress.value = HandoverProgress(1, 4, "Staging launcher APK...")
-
-            // Wait, we need to push it here ideally. But if it's already staged by the VM, we just install it.
-            // M6.1: The caller is passing stagedApkPath. Let's just install it.
-            _progress.value = HandoverProgress(2, 4, "Installing custom launcher...")
+            _progress.value = HandoverProgress(1, 3, "Staging launcher APK...")
+            _progress.value = HandoverProgress(2, 3, "Installing custom launcher...")
             val installRes = adbTransport.shell("pm install -r $stagedApkPath")
-            if (installRes.isFailure || !installRes.getOrDefault("").contains("Success")) {
+            if (installRes.isFailure || !installRes.getOrDefault("").contains("Success", ignoreCase = true)) {
                 return@withContext Result.failure(Exception("Installation failed: ${installRes.getOrDefault("")}"))
             }
 
-            _progress.value = HandoverProgress(4, 4, "Launcher installed successfully!")
+            _progress.value = HandoverProgress(3, 3, "Launcher installed successfully!")
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(e)
@@ -39,40 +36,23 @@ class LauncherHandoverEngine {
         }
     }
 
-    suspend fun setDefaultHomeActivity(customActivityPath: String, adbTransport: AdbTransport): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun setDefaultHomeActivity(targetComponent: String, adbTransport: AdbTransport): Result<String> = withContext(Dispatchers.IO) {
         try {
-            _progress.value = HandoverProgress(1, 2, "Setting default HOME activity...")
-            val res = adbTransport.shell("cmd package set-home-activity $customActivityPath")
-            if (res.isFailure) {
-                return@withContext Result.failure(res.exceptionOrNull() ?: Exception("Failed to set home activity"))
+            _progress.value = HandoverProgress(1, 3, "Sending default HOME configuration...")
+            val res = adbTransport.shell("cmd package set-home-activity $targetComponent")
+
+            _progress.value = HandoverProgress(2, 3, "Verifying resolved HOME activity...")
+            val currentHomeRes = LauncherDetector.detectActiveHome(adbTransport)
+            val activeHome = currentHomeRes.getOrDefault("Unknown")
+
+            val targetPkg = targetComponent.substringBefore("/")
+
+            _progress.value = HandoverProgress(3, 3, "Verification complete.")
+            if (activeHome.contains(targetPkg)) {
+                Result.success("VERIFIED: $targetPkg is now active as default HOME on TV!")
+            } else {
+                Result.success("RESTRICTION DETECTED: Command sent, but TV retained $activeHome as default. Follow setup instructions on TV or grant HomeKeyService accessibility permission.")
             }
-
-            _progress.value = HandoverProgress(2, 2, "Default HOME set.")
-            Result.success(Unit)
-        } catch (e: Exception) {
-            Result.failure(e)
-        } finally {
-            _progress.value = null
-        }
-    }
-
-    suspend fun safelyDisableStockLauncher(stockLauncherPkg: String, customLauncherPkg: String, adbTransport: AdbTransport): Result<Unit> = withContext(Dispatchers.IO) {
-        try {
-            _progress.value = HandoverProgress(1, 3, "Verifying Home Guard...")
-
-            val activeHomeRes = LauncherDetector.detectActiveHome(adbTransport)
-            if (activeHomeRes.isFailure || !activeHomeRes.getOrDefault("").contains(customLauncherPkg)) {
-                return@withContext Result.failure(IllegalStateException("HOME GUARD BLOCK: Custom launcher is not the active default home. Stock launcher cannot be disabled."))
-            }
-
-            _progress.value = HandoverProgress(2, 3, "Disabling stock launcher...")
-            val disableRes = adbTransport.shell("pm disable-user --user 0 $stockLauncherPkg")
-            if (disableRes.isFailure) {
-                return@withContext Result.failure(disableRes.exceptionOrNull() ?: Exception("Failed to disable stock launcher"))
-            }
-
-            _progress.value = HandoverProgress(3, 3, "Stock launcher disabled safely.")
-            Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(e)
         } finally {
@@ -83,10 +63,7 @@ class LauncherHandoverEngine {
     suspend fun restoreStockLauncher(stockLauncherPkg: String, stockLauncherActivity: String, adbTransport: AdbTransport): Result<Unit> = withContext(Dispatchers.IO) {
         try {
             _progress.value = HandoverProgress(1, 3, "Re-enabling stock launcher...")
-            val enableRes = adbTransport.shell("pm enable $stockLauncherPkg")
-            if (enableRes.isFailure) {
-                return@withContext Result.failure(enableRes.exceptionOrNull() ?: Exception("Failed to enable stock launcher"))
-            }
+            adbTransport.shell("pm enable $stockLauncherPkg")
 
             _progress.value = HandoverProgress(2, 3, "Restoring default HOME activity...")
             val homeRes = adbTransport.shell("cmd package set-home-activity $stockLauncherActivity")

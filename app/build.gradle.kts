@@ -21,6 +21,10 @@ android {
         }
     }
 
+    androidResources {
+        noCompress += listOf("apk", "json")
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
@@ -47,6 +51,8 @@ android {
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
+            excludes += "/META-INF/LICENSE.md"
+            excludes += "/META-INF/LICENSE-notice.md"
         }
     }
 }

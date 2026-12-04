@@ -41,7 +41,7 @@ fun ConnectionDiagnosticsScreen(
                     if (connectionState is ConnectionState.Connected) {
                         val connected = connectionState
                         Text("Device: ${connected.deviceInfo.manufacturer} ${connected.deviceInfo.model}")
-                        Text("SDK Version: API ${connected.deviceInfo.sdk}")
+                        Text("Android Version: ${connected.deviceInfo.androidVersion} (API ${connected.deviceInfo.sdk})")
                         Text("Build: ${connected.deviceInfo.firmware}")
                         Text("Package Inventory Count: ${connected.packages.size}")
                     } else if (connectionState is ConnectionState.Error) {

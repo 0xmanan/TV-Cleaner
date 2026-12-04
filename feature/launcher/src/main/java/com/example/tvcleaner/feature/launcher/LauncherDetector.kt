@@ -7,7 +7,8 @@ import kotlinx.coroutines.withContext
 data class LauncherApp(
     val packageName: String,
     val label: String,
-    val isStock: Boolean = false
+    val isStock: Boolean = false,
+    val descriptor: LauncherDescriptor? = null
 )
 
 enum class VendorRestriction {
@@ -31,7 +32,8 @@ object LauncherDetector {
         res.map { output ->
             val lines = output.lineSequence().toList()
             val nameLine = lines.find { it.trim().startsWith("name=") }
-            nameLine?.substringAfter("name=")?.trim() ?: "Unknown"
+            val resolvedName = nameLine?.substringAfter("name=")?.trim() ?: "Unknown"
+            resolvedName
         }
     }
 
@@ -41,11 +43,11 @@ object LauncherDetector {
             val allPkgs = output.lineSequence()
                 .filter { it.startsWith("package:") }
                 .map { it.removePrefix("package:").trim() }
-                .toList()
+                .toSet()
 
             val found = mutableListOf<LauncherApp>()
 
-            // Check for stock
+            // Detect stock launchers
             STOCK_LAUNCHERS.forEach { stockPkg ->
                 if (allPkgs.contains(stockPkg)) {
                     val label = when (stockPkg) {
@@ -53,13 +55,15 @@ object LauncherDetector {
                         "com.google.android.tv.launcher" -> "Android TV Launcher"
                         else -> "Stock Leanback Launcher"
                     }
-                    found.add(LauncherApp(stockPkg, label, true))
+                    found.add(LauncherApp(stockPkg, label, isStock = true))
                 }
             }
 
-            // Check for custom
-            if (allPkgs.contains("com.gathin.tvhome")) {
-                found.add(LauncherApp("com.gathin.tvhome", "Custom TV Home Launcher", false))
+            // Detect all supported marketplace launchers
+            LauncherMarketplaceRepository.SUPPORTED_LAUNCHERS.forEach { desc ->
+                if (allPkgs.contains(desc.packageName)) {
+                    found.add(LauncherApp(desc.packageName, desc.name, isStock = false, descriptor = desc))
+                }
             }
 
             found

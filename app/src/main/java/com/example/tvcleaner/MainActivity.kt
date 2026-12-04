@@ -57,6 +57,8 @@ import com.example.tvcleaner.ui.DebloatViewModel
 import com.example.tvcleaner.ui.HomeScreen
 import com.example.tvcleaner.ui.RecoveryScreen
 
+import com.example.tvcleaner.ui.theme.TvCleanerTheme
+
 @OptIn(ExperimentalMaterial3Api::class)
 class MainActivity : ComponentActivity() {
     private val connectionViewModel: ConnectionViewModel by viewModels()
@@ -69,7 +71,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme {
+            TvCleanerTheme {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
@@ -217,9 +219,12 @@ class MainActivity : ComponentActivity() {
                                                     handoverProgress = handoverProgress,
                                                     operationStatus = launcherOpStatus,
                                                     onRefresh = { launcherViewModel.refreshLaunchers(currentState) },
-                                                    onInstallCustomLauncher = { path -> launcherViewModel.installCustomLauncher(path) },
-                                                    onSetDefaultHome = { launcherViewModel.setAsDefaultHome() },
-                                                    onDisableStockLauncher = { pkg -> launcherViewModel.safelyDisableStockLauncher(pkg) },
+                                                    onInstallLauncher = { desc -> launcherViewModel.installLauncher(desc) },
+                                                    onInstallApkUri = { uri -> launcherViewModel.installLauncherFromPickerUri(uri) },
+                                                    onLaunchOnTv = { act -> launcherViewModel.launchOnTv(act) },
+                                                    onSetDefaultHome = { act -> launcherViewModel.setAsDefaultHome(act) },
+                                                    onEnableHomeKeyInterceptor = { pkg, srv -> launcherViewModel.enableHomeKeyInterceptor(pkg, srv) },
+                                                    onOpenTvSettings = { act -> launcherViewModel.openTvSettingsScreen(act) },
                                                     onRestoreStockLauncher = { pkg, act -> launcherViewModel.restoreStockLauncher(pkg, act) }
                                                 )
                                                 1 -> ThemePersonalizationScreen(
@@ -333,16 +338,7 @@ class MainActivity : ComponentActivity() {
                                                 Column(modifier = Modifier.padding(16.dp)) {
                                                     Text("Active Endpoint: ${currentState.deviceInfo.endpoint}")
                                                     Text("Device Model: ${currentState.deviceInfo.manufacturer} ${currentState.deviceInfo.model}")
-                                                    val androidVer = when (currentState.deviceInfo.sdk) {
-                                                        28 -> "Android 9"
-                                                        29 -> "Android 10"
-                                                        30 -> "Android 11"
-                                                        31, 32 -> "Android 12"
-                                                        33 -> "Android 13"
-                                                        34 -> "Android 14"
-                                                        else -> "Android SDK ${currentState.deviceInfo.sdk}"
-                                                    }
-                                                    Text("Android Version: $androidVer")
+                                                    Text("Android Version: Android ${currentState.deviceInfo.androidVersion} (API ${currentState.deviceInfo.sdk})")
                                                     Text("Firmware: ${currentState.deviceInfo.firmware}")
                                                     Text("ADB Protocol: Pure Kotlin Binary Engine / RSA Auth")
 

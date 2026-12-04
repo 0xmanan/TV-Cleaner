@@ -30,7 +30,9 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.serialization.json)
+    
+    // Add dadb dependency to the core/adb module
+    implementation(libs.dadb)
 
     testImplementation(libs.junit)
-    testImplementation(libs.dadb)
 }

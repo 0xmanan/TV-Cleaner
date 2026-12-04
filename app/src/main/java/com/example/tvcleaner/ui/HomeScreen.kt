@@ -91,7 +91,7 @@ fun HomeScreen(
                                 )
                             }
                             Text(
-                                text = "Android ${connected?.deviceInfo?.sdk ?: "11"} · Local network",
+                                text = "Android ${connected?.deviceInfo?.androidVersion ?: "Unknown"} · API ${connected?.deviceInfo?.sdk ?: "Unknown"} · Local network",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.outline
                             )
